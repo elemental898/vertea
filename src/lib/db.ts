@@ -175,7 +175,7 @@ const browser = {
         ? JSON.parse(data.customTodoListIds)
         : (data.customTodoListIds ?? []);
     const state: BrowserState = {
-      config: config as Config,
+      config: { ...defaultConfig(), ...(config as Config) },
       lists: clone((data.todoLists as Record<string, Task[]>) ?? {}),
       customLists: (legacyCustom as { listId: string; listName: string }[]).map((item, position) => ({
         id: item.listId,

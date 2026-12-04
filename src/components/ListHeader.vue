@@ -15,6 +15,9 @@ import { editingCustomListId, listToClear, listToRemove, pushToast } from "../st
 import { addDays, longDate, todayId, weekdayName } from "../lib/date";
 import { refreshDayNotifications } from "../lib/notifications";
 import { reorderTasksList, todoListToString } from "../lib/tasks";
+import { useI18n } from "vue-i18n";
+
+const { t } = useI18n();
 
 const props = defineProps<{ id: string; custom?: boolean; index?: number }>();
 const editing = ref(false);
@@ -76,7 +79,7 @@ async function postpone() {
 
 async function copyTasks() {
   await navigator.clipboard.writeText(todoListToString(tasks.value));
-  pushToast("Copied");
+  pushToast(t("donate.copy"));
 }
 
 function clearList() {

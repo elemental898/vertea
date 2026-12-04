@@ -8,6 +8,7 @@ import { isTauri } from "../lib/db";
 import { supportedLocales } from "../i18n";
 import { createInitialData } from "../lib/initialData";
 import { useI18n } from "vue-i18n";
+import { syncTrayMenu } from "../lib/tray";
 
 const { t } = useI18n();
 const step = ref(0);
@@ -40,6 +41,7 @@ async function finish() {
 
 function applyLanguage() {
   updateConfig("language", language.value);
+  void syncTrayMenu(t("ui.open"), t("ui.quit"));
 }
 function applyTheme() {
   updateConfig("darkTheme", dark.value);

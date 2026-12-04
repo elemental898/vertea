@@ -195,7 +195,7 @@ async function remove() {
   removeTodo(todo.value.listId, index.value);
   await saveList(undoElement.value.todo.listId);
   modalOpen.todo = false;
-  pushToast("", `(${t("ui.undo")})`, undoRemove);
+  pushToast(t("todoDetails.taskRemoved"), `(${t("ui.undo")})`, undoRemove);
 }
 
 async function undoRemove() {
@@ -224,6 +224,7 @@ async function copy() {
     for (const sub of todo.value.subTaskList) text += `- ${sub.text}\n`;
   }
   await navigator.clipboard.writeText(text);
+  pushToast(t("donate.copy"));
 }
 
 async function removeAllRepeating() {

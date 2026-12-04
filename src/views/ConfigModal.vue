@@ -8,8 +8,9 @@ import { config, saveConfig, updateConfig } from "../stores/config";
 import { importing, modalOpen, pushToast } from "../stores/ui";
 import { db, exportBackup, importBackup, isTauri } from "../lib/db";
 import { playNotificationSound } from "../lib/notifications";
+import { useI18n } from "vue-i18n";
 import { disable as disableAutostart, enable as enableAutostart } from "@tauri-apps/plugin-autostart";
-import { invoke } from "@tauri-apps/api/core";
+import { applyTrayIcon, syncTrayMenu } from "../lib/tray";
 
 type Tab = "general" | "behavior" | "display" | "notifications" | "data" | "language";
 const tab = ref<Tab>("general");
@@ -47,6 +48,7 @@ const languages = reactive([
 
 function set<K extends keyof Config>(key: K, value: Config[K]) {
   updateConfig(key, value);
+  if (key === "language") void syncTrayMenu(useI18n().t("ui.open"), useI18n().t("ui.quit"));
 }
 
 async function toggleAutostart(value: boolean) {
@@ -58,8 +60,7 @@ async function toggleAutostart(value: boolean) {
 
 async function toggleDarkTray(value: boolean) {
   set("darkTrayIcon", value);
-  if (!isTauri()) return;
-  await invoke("set_tray_icon", { dark: value });
+  await applyTrayIcon(value);
 }
 
 async function doExport() {

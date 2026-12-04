@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
 
 use serde_json::Value;
-use tauri::{AppHandle, Manager, State};
+use tauri::{
+    menu::{Menu, MenuItem},
+    AppHandle, State,
+};
 
 use crate::db::Db;
 use crate::models::{CustomList, RepeatingEvent, Task};
@@ -117,4 +120,15 @@ pub fn set_tray_icon(app: AppHandle, dark: bool) {
             let _ = tray.set_icon(Some(image));
         }
     }
+}
+
+#[tauri::command]
+pub fn set_tray_menu(app: AppHandle, open: String, quit: String) -> Result<(), String> {
+    let open_item = MenuItem::with_id(&app, "open", open, true, None::<&str>).map_err(err)?;
+    let quit_item = MenuItem::with_id(&app, "quit", quit, true, None::<&str>).map_err(err)?;
+    let menu = Menu::with_items(&app, &[&open_item, &quit_item]).map_err(err)?;
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        tray.set_menu(Some(menu)).map_err(err)?;
+    }
+    Ok(())
 }

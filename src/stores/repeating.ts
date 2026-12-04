@@ -2,7 +2,7 @@ import { reactive } from "vue";
 import type { RepeatingEvent, Task } from "../types";
 import { db } from "../lib/db";
 import { expandRule } from "../lib/recurrence";
-import { todoLists, saveList } from "./todoLists";
+import { todoLists, saveList, reorderWithConfig } from "./todoLists";
 
 export const repeatingEvents = reactive<Record<string, RepeatingEvent>>({});
 export const repeatingByDate = reactive<Record<string, Record<string, boolean>>>({});
@@ -50,7 +50,7 @@ export async function generateInstances(listId: string): Promise<void> {
   }
   if (changed) {
     await db.saveEventDates(listId, JSON.parse(JSON.stringify(byDate)));
-    await saveList(listId);
+    await reorderWithConfig(listId);
   }
 }
 

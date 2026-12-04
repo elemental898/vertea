@@ -20,6 +20,7 @@ impl Db {
         Self::init(conn)
     }
 
+    #[cfg(test)]
     pub fn open_in_memory() -> rusqlite::Result<Self> {
         let conn = Connection::open_in_memory()?;
         Self::init(conn)
@@ -391,7 +392,8 @@ impl Db {
         }
 
         self.clear_all_data()?;
-        let config = config.unwrap();
+        let mut config = config.unwrap();
+        migrate_config(&mut config);
         self.save_config(&config)?;
 
         if let Some(raw) = data.get("customTodoListIds") {
@@ -743,6 +745,7 @@ mod tests {
         });
         db.import_backup(&backup).unwrap();
         assert_eq!(db.get_config().unwrap()["language"], json!("pl"));
+        assert!(db.get_config().unwrap().get("lastDayOpened").is_some());
         assert_eq!(db.get_custom_lists().unwrap()[0].name, "Mine");
         assert_eq!(db.load_list("20261205").unwrap()[0].text, "old task");
     }

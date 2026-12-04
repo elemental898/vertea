@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { PhCaretLeft, PhCaretRight, PhCaretDown, PhCaretUp } from "@phosphor-icons/vue";
 import SideBar from "./components/SideBar.vue";
 import TodoList from "./components/TodoList.vue";
@@ -30,7 +30,8 @@ import {
 } from "./stores/todoLists";
 import { loadAllRepeatingEvents } from "./stores/repeating";
 import { addDays, msUntilTomorrow, todayId } from "./lib/date";
-import { refreshDayNotifications, pendingNotificationText } from "./lib/notifications";
+import { refreshDayNotifications, pendingNotificationText, playNotificationSound } from "./lib/notifications";
+import { applyTrayIcon, syncTrayMenu } from "./lib/tray";
 import { useI18n } from "vue-i18n";
 
 const { t } = useI18n();
@@ -71,7 +72,11 @@ onMounted(async () => {
   await loadAllRepeatingEvents();
   scheduleDayReset();
   window.addEventListener("resize", resetWeekScroll);
+  await nextTick();
+  resetWeekScroll();
   if (config.firstTimeOpen) modalOpen.welcome = true;
+  await applyTrayIcon(!!config.darkTrayIcon);
+  await syncTrayMenu(t("ui.open"), t("ui.quit"));
 });
 
 onUnmounted(() => {
@@ -98,6 +103,7 @@ async function afterInitialLoad() {
     window.setTimeout(() => {
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
         new Notification("Vertea", { body: pendingNotificationText(yesterday, today, t), icon: "/favicon.ico" });
+        playNotificationSound(config.notificationSound);
       }
     }, 2000);
   }
@@ -202,7 +208,7 @@ async function removeList() {
             <button type="button" class="my-auto px-1 text-2xl text-gray-500 hover:rounded hover:bg-black/5 dark:hover:bg-white/10" @click="scrollWeek(-1)">
               <PhCaretLeft />
             </button>
-            <div ref="weekContainer" class="flex min-w-0 flex-1 overflow-x-hidden" @scroll.passive="() => {}">
+            <div ref="weekContainer" class="flex min-w-0 flex-1 overflow-x-hidden">
               <TodoList
                 v-for="date in dates"
                 :key="date"
