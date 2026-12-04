@@ -508,10 +508,7 @@ export default {
       }
     },
     checkForUpdates: function () {
-      if (this.isElectron() && this.$store.getters.config.checkUpdates) {
-        const axios = require("axios").default;
-        console.log("update check disabled in Vertea fork");
-      }
+      // Update checks disabled in the Vertea fork (no external update server).
     },
     checksOnLoadApp: function () {
       if (this.isElectron()) {

@@ -6,7 +6,6 @@ module.exports = {
       builderOptions: {
         appId: "io.github.elemental898.vertea",
         productName: "Vertea",
-        publish: "never",
         linux: {
           category: "Utility",
           description: "Vertea - open-source weekly planner focused on privacy. Fork of WeekToDo.",

@@ -3,7 +3,10 @@
   "version": "2.2.1",
   "private": true,
   "description": "Free and Open Source Minimalist Weekly Planner focused on privacy.",
-  "author": "Vertea contributors (fork of WeekToDo by Manuel Ernesto Garcia)",
+  "author": {
+    "name": "Vertea contributors",
+    "email": "vertea@users.noreply.github.com"
+  },
   "homepage": "https://github.com/elemental898/vertea",
   "keywords": [
     "ToDo",
