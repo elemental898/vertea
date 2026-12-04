@@ -1,8 +1,10 @@
-FROM node:16-alpine
+FROM node:22-alpine AS build
 WORKDIR /app
-COPY package.json /app
-COPY yarn.lock /app
-RUN yarn install --frozen-lockfile && yarn cache clean
-COPY . /app
-CMD yarn run serve
-EXPOSE 8080
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM nginx:alpine
+COPY --from=build /app/dist /usr/share/nginx/html
+EXPOSE 80
