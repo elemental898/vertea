@@ -1,147 +1,77 @@
-# WeekToDo | FOSS Minimalist Weekly Planner
----
+# Vertea | Open-Source Weekly Planner
 
-> **This is a fork.** This is a personal side project — a community refresh of the great
-> [original WeekToDo](https://github.com/manuelernestog/weektodo) by Manuel Ernesto, rebuilt and
-> improved with the help of AI coding tools. All credit for the original app goes to its author.
-> Everything here is licensed under the GPL, same as upstream.
-
+![License](https://img.shields.io/badge/license-GPLv3-blue)
 [![vue3](https://img.shields.io/badge/vue-3.x-brightgreen.svg)](https://vuejs.org/)
+![Electron](https://img.shields.io/badge/electron-25.x-47848F.svg?logo=electron&logoColor=white)
 
-WeekToDo is a free minimalist weekly planner app focused on privacy. Schedule your tasks and projects with to do lists and a calendar. Available for Windows, Mac, Linux or online.
+Vertea is a free, open-source weekly planner focused on privacy. Schedule your tasks and
+projects with to-do lists and a calendar. Cross-platform: Windows, macOS, and Linux.
 
-![Logo](public/icon.png)
+> **About this project.** Vertea is a community remaster of the excellent
+> [WeekToDo](https://github.com/manuelernestog/weektodo) by Manuel Ernesto — a personal side
+> project, refreshed and rebranded, built with the help of AI coding tools. All credit for the
+> original app belongs to its author; Vertea exists to keep evolving the app for everyone.
+> Licensed under the GPL, same as upstream.
+
+![Vertea](public/icon.png)
 
 ## Features
 
-- Cross platform
-- Light/dark mode toggle
-- Custom To-do Lists
-- Drag and Drop
+- Cross platform (Windows, macOS, Linux)
+- Light/dark mode
+- Custom to-do lists
+- Drag and drop
 - Multi-language
 - Sub-tasks
-- Markdown Support
-- Customizable user interface
-- Local Storage
-- Task Colors
-- Task Time
-- Recurring Tasks
+- Markdown support
+- Customizable interface
+- Local-first storage — your data stays on your machine
+- Task colors and scheduled times
+- Recurring tasks
 - Notifications and reminders
 
 ## Roadmap
 
 - Touch mode
-- Mobile Version
+- Mobile version
 - Sync across devices
 - Workspaces
 - Themes
 
-## Sponsors
-
-This fork doesn't accept sponsorships. If WeekToDo is useful to you, please support the
-[original project](https://weektodo.me/support-us/) instead.
-
-## Installation
-
-### Download installer 
-
-[Windows / Linux / macOS](https://github.com/zuntek/weektodoweb/releases/latest
-) 
-
-### External Stores
-
-#### Windows 
-
-[Uptodown](https://weektodo.uptodown.com/windows)
-
-#### macOS 
-
-[Macupdate](https://www.macupdate.com/app/mac/63506/weektodo)
-
-#### Linux 
-
-Snapd can be installed from the command line:
-
-```bash
-sudo apt update
-sudo apt install snapd
-```
-To install WeekToDo, simply use the following command:
-```bash
-sudo snap install weektodo
-```    
-
-## Build and Run From Source
-
-If you want to understand how WeekToDo works or want to debug an issue, you'll want to get the source, build it, and run it locally.
-
-### Installing Prerequisites
-
-You'll need git, a recent version of [Node.JS](https://nodejs.org/en/) (currently v16.X is recommended), [Yarn](https://yarnpkg.com/) and [Electron](https://www.electronjs.org/).
-
-```
-git clone https://github.com/manuelernestog/weektodo
-cd weektodo
-yarn install
-yarn run serve // to run web version
-yarn run electron:serve // to run native version
-```
-
-### Docker
-
- To run the development web version use `docker-compose up`
-
 ## Contributing
 
-You can support this project in several ways:
+Vertea is open-source and contributions are very welcome! This is a community project —
+grab an issue, fix a bug, improve a feature, or translate the app into your language.
 
-### Donate
+- **Bugs & feature ideas:** open an issue on this repo
+- **Code:** fork, branch, PR — keep changes focused; `npm run lint` should pass
+- **Translations:** base file is [`src/assets/languages/en.json`](src/assets/languages/en.json) —
+  copy it, translate, and PR the new file named with your
+  [language code](https://gist.github.com/Josantonius/b455e315bc7f790d14b136d61d9ae469)
+- **Sponsoring:** Vertea accepts no sponsorships. If the app is useful to you, please support the
+  [original WeekToDo project](https://github.com/manuelernestog/weektodo) instead
 
-https://weektodo.me/support-us
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for more details.
 
-### Share
+## Build from source
 
-- [Facebook](https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fweektodo.me%2F)
-- [Twitter](https://twitter.com/intent/tweet?url=https%3A%2F%2Fweektodo.me%2F&text=)
-- [Linkedin](https://www.linkedin.com/shareArticle?mini=true&url=https%3A%2F%2Fweektodo.me%2F&title=)
+Prerequisites: Node.js (v18+ works with the legacy OpenSSL flag), npm.
 
-### Rate the app
+```bash
+npm install
+npm run electron:serve    # dev mode
+npm run electron:build    # production build (dist_electron/)
+```
 
-- [ProductHunt](https://www.producthunt.com/posts/weektodo)
-- [AlternativeTo](https://alternativeto.net/software/weektodo/about/)
-- [SassHub](https://www.saashub.com/weektodo-reviews/new)
+On Node 17+ use `NODE_OPTIONS=--openssl-legacy-provider` (the Vue CLI 4 / webpack 4 toolchain
+needs it).
 
-### Translations
+## Credits
 
-Currently the system is developed in multiple languages, you can send me a correction of any error or you can add your language if it's not available.
+- **[WeekToDo](https://github.com/manuelernestog/weektodo)** by Manuel Ernesto — the app this
+  project is built on. Visit [weektodo.me](https://weektodo.me) and support the original.
+- Vertea contributors — improvements, fixes, and this remaster.
 
-You can find the base file with all the used words in english [here](src/assets/languages/en.json/)
+## License
 
-For add a new language Fork the repo and create a Pull Request creating a new file of the `translations/en.json` and name he file acording the [language code](https://gist.github.com/Josantonius/b455e315bc7f790d14b136d61d9ae469). 
-
-If this is to dificult, you can donwload this [file](src/assets/languages/en.json/), translate it and send the file to the email contact@weektodo.me
- 
-## Contributing
-
-Weektodo is open-source. Pull requests and contributions are welcome! There are three ways to contribute: grab a [bug report](https://github.com/manuelernestog/issues?q=is%3Aopen+is%3Aissue+label%3Abug) or [feature suggestion](https://github.com/manuelernestog/issues?q=is%3Aissue+is%3Aopen+label%3Afeature) that has been marked `accepted` and dig in.
-
-Read [Contributing.md](/CONTRIBUTING.md) for more information.
-
-## Author
-
-- [Manuel Ernesto Garcia](https://manuelernestogr.bio.link/)
-
-## Contributors
-
-- Logo Rebranding by [hallgraph](https://twitter.com/hallgraph)
-- [Translators](https://weektodo.me/about/)
-
-<a href="https://github.com/manuelernestog/weektodo/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=manuelernestog/weektodo" />
-</a>
-
-
-
-Made with [contrib.rocks](https://contrib.rocks).
-
-  
+GPL-3.0 — see [LICENSE](LICENSE). Vertea is a fork of WeekToDo and inherits its GPL license.

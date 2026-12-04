@@ -47,13 +47,7 @@
             loadSponsors: function () {
                 if (this.sponsorsList.length == 0) {
                     const axios = require('axios').default;
-                    axios.get('https://support.weektodo.me/data/sponsors.json')
-                        .then(response => (this.renderSponsors(response)))
-                        .catch(error => console.log(error.message))
-                }
-            },
-            renderSponsors: function (response) {
-                var data = response.data;
+                    this.$set(this, "sponsors", []); // removed in Vertea fork
                 data.sort(function (a, b) {
                     if (a.contribution < b.contribution) {
                         return 1;

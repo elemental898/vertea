@@ -101,8 +101,8 @@
         </div>
 
         <div v-show="!showCustomList && !showCalendar" style="margin: auto">
-          <img v-if="darkTheme" src="img/WeekToDoDarkLogo.webp" />
-          <img v-else src="img/WeekToDoLightLogo.webp" />
+          <img v-if="darkTheme" src="img/logo-white.png" />
+          <img v-else src="img/logo-color.png" />
         </div>
       </div>
 
@@ -413,7 +413,7 @@ export default {
       if (!(this.$store.getters.config.notificationOnStartup && !this.$store.getters.config.firstTimeOpen)) return;
       setTimeout(
         function () {
-          new Notification("WeekToDo", {
+          new Notification("Vertea", {
             body: this.initialNotificationText(),
             icon: "/favicon.ico",
             silent: true,
@@ -510,10 +510,7 @@ export default {
     checkForUpdates: function () {
       if (this.isElectron() && this.$store.getters.config.checkUpdates) {
         const axios = require("axios").default;
-        axios
-          .get("https://app.weektodo.me/version.json")
-          .then((response) => this.showNewVersionToast(response))
-          .catch((error) => console.log(error.message));
+        console.log("update check disabled in Vertea fork");
       }
     },
     checksOnLoadApp: function () {
@@ -535,13 +532,13 @@ export default {
     downloadNewVersion: function () {
       let isElectron = require("is-electron");
       if (isElectron()) {
-        require("electron").shell.openExternal("https://weektodo.me", "_blank");
+        require("electron").shell.openExternal("https://github.com/elemental898/vertea/releases", "_blank");
       } else {
-        window.open("https://weektodo.me", "_blank");
+        window.open("https://github.com/elemental898/vertea/releases", "_blank");
       }
     },
     seeChangeLog: function () {
-      window.open("https://weektodo.me/changelog", "_blank");
+      window.open("https://github.com/elemental898/vertea/blob/main/changelog.md", "_blank");
     },
     syncElectronConfig: function () {
       const { ipcRenderer } = require("electron");

@@ -5,7 +5,7 @@
       src="/img/logo-color.svg"
       width="42"
       height="42"
-      alt="WeekTodo Logo"
+      alt="Vertea Logo"
       data-bs-toggle="modal"
       data-bs-target="#aboutModal"
       :title="$t('about.about')"
@@ -15,7 +15,7 @@
       src="/img/logo-white.svg"
       width="42"
       height="42"
-      alt="WeekTodo Logo"
+      alt="Vertea Logo"
       data-bs-toggle="modal"
       data-bs-target="#aboutModal"
       :title="$t('about.about')"
@@ -60,7 +60,7 @@
           <hr class="dropdown-divider" />
         </li>
         <li>
-          <a href="https://weektodo.me/support-us" target="_blank" class="dropdown-item" type="button">
+          <a href="https://github.com/manuelernestog/weektodo" target="_blank" class="dropdown-item" type="button">
             <i class="bi-gift"></i> <span>{{ $t("donate.supportUs") }}</span>
           </a>
         </li>
@@ -146,7 +146,7 @@ export default {
       document.getElementById("config-general-tab").click();
     },
     openDonateModal: function () {
-      window.open("https://weektodo.me/support-us", "_blank");
+      window.open("https://github.com/manuelernestog/weektodo", "_blank");
     },
     print: function () {
       window.print();

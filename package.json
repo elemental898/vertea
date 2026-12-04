@@ -1,10 +1,10 @@
 {
-  "name": "WeekToDo",
+  "name": "Vertea",
   "version": "2.2.1",
   "private": true,
   "description": "Free and Open Source Minimalist Weekly Planner focused on privacy.",
-  "author": "Manuel Ernesto Garcia <contact@weektodo.me> (https://weektodo.me/)",
-  "homepage": "https://weektodo.me",
+  "author": "Vertea contributors (fork of WeekToDo by Manuel Ernesto Garcia)",
+  "homepage": "https://github.com/elemental898/vertea",
   "keywords": [
     "ToDo",
     "Weekly Planner",
@@ -24,7 +24,7 @@
     "test": "echo success"
   },
   "main": "background.js",
-  "repository": "https://github.com/manuelernestog/weektodo",
+  "repository": "https://github.com/elemental898/vertea",
   "dependencies": {
     "@achrinza/node-ipc": "^10.1.10",
     "@manuelernestog/click-handler": "^1.4.0",

@@ -11,21 +11,21 @@
           <img
             v-if="darkTheme"
             class="logo"
-            src="../../public/img/weektodo-isologo-white.svg"
-            alt="WeekToDo Logo"
+            src="../../public/img/logo-white.png"
+            alt="Vertea Logo"
             style="display: inline"
           />
           <img
             v-else
             class="logo"
-            src="../../public/img/weektodo-isologo-color.svg"
-            alt="WeekToDo Logo"
+            src="../../public/img/logo-color.png"
+            alt="Vertea Logo"
             style="display: inline"
           />
         </div>
         <div v-show="sponsor" class="d-flex justify-content-center" style="height: 50px">
           <a v-if="sponsor" :href="sponsor.url" class="d-flex sponsor-container align-items-center" target="_blank">
-            <img :src="sponsor.img" class="sponsor-img" alt="WeekToDo Sponsor" />
+            <img :src="sponsor.img" class="sponsor-img" alt="Sponsor" />
             <div class="my-2 mx-2">
               <div class="fw-bolder d-inline" style="text-decoration: unset !important">{{ sponsor.name }}</div>
               <div class="opacity-50 mx-2 d-inline">{{ sponsor.message }}</div>
@@ -52,10 +52,7 @@ export default {
   },
   mounted() {
     const axios = require("axios").default;
-    axios
-      .get("https://weektodo.me/api/sponsors")
-      .then((response) => this.renderSponsor(response))
-      .catch((error) => console.log(error.message));
+    this.sponsors = []; // sponsors removed in Vertea fork
   },
   methods: {
     hideSplash: function () {
@@ -65,9 +62,9 @@ export default {
       var sponsors = [];
 
       sponsors.push({
-        name: "WeekToDo",
+        name: "Vertea",
         message: this.$t("donate.splashMessage"),
-        url: "https://weektodo.me/support-us",
+        url: "https://github.com/manuelernestog/weektodo",
         img: "/icons/ko-fi.png",
       });
 

@@ -4,12 +4,12 @@ module.exports = {
       nodeIntegration: true,
       customFileProtocol: './',
       builderOptions: {
-        appId: "weektodo-app.netlify.app",
-        productName: "WeekToDo",
+        appId: "io.github.elemental898.vertea",
+        productName: "Vertea",
         publish: "never",
         linux: {
           category: "Utility",
-          description: "Free and Open Source Minimalist Weekly Planner and To Do list App focused on privacy.",
+          description: "Vertea - open-source weekly planner focused on privacy. Fork of WeekToDo.",
           target: ["deb", "rpm", "pacman","AppImage"],
           icon: "build/icon.png",
         },
