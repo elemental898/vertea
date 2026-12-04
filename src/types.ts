@@ -1,0 +1,114 @@
+export interface SubTask {
+  id?: number;
+  text: string;
+  checked: boolean;
+  editing?: boolean;
+}
+
+export interface Task {
+  id?: number;
+  text: string;
+  checked: boolean;
+  listId: string;
+  desc: string;
+  subTaskList: SubTask[];
+  color: string;
+  priority: number;
+  tags: string[];
+  time: string | null;
+  alarm: boolean;
+  repeatingEvent: string | null;
+}
+
+export interface RepeatingEvent {
+  id: string;
+  startDate?: string;
+  repeatingRule: string;
+  type?: string;
+  ocurrencesType?: string;
+  endDate?: string;
+  data: Task;
+}
+
+export interface CustomList {
+  id: string;
+  name: string;
+  position: number;
+}
+
+export interface Config {
+  darkTheme: boolean;
+  customList: boolean;
+  calendar: boolean;
+  firstTimeOpen: boolean;
+  language: string;
+  version: string;
+  checkUpdates: boolean;
+  columns: number;
+  customColumns: number;
+  zoom: number;
+  calendarHeight: string;
+  notificationOnStartup: boolean;
+  notificationSound: string;
+  openOnStartup: boolean;
+  runInBackground: boolean;
+  moveOldTasks: boolean;
+  dateToShowInitialDonateModal: string;
+  InitialDonateModalShown: boolean;
+  mainDividerPosition: number;
+  darkTrayIcon: boolean;
+  importing: boolean;
+  compactView: boolean;
+  startCalendarYesterday: boolean;
+  notificationIndicator: boolean;
+  autoReorderTasks: boolean;
+  moveCompletedTaskToBottom: boolean;
+  moveCompletedSubTaskToBottom: boolean;
+  fullscreenToDoModal: boolean;
+  weekStartOnMonday: boolean;
+  lastDayOpened: string;
+  reportErrors: boolean;
+  [key: string]: unknown;
+}
+
+export interface ActiveTodo {
+  toDo: Task;
+  index: number;
+  toDoListId: string;
+  edit: () => void;
+  container: HTMLElement;
+}
+
+export interface SelectedTodo {
+  toDo: Task;
+  index: number;
+}
+
+export interface UndoElement {
+  type: "task";
+  todo: Task;
+  index: number;
+}
+
+export interface Toast {
+  id: number;
+  text: string;
+  subText?: string;
+  onSubText?: () => void;
+}
+
+export function newTask(listId: string, text = ""): Task {
+  return {
+    text,
+    checked: false,
+    listId,
+    desc: "",
+    subTaskList: [],
+    color: "none",
+    priority: 0,
+    tags: [],
+    time: null,
+    alarm: false,
+    repeatingEvent: null
+  };
+}

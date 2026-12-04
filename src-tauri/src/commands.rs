@@ -1,0 +1,106 @@
+use std::collections::BTreeMap;
+
+use serde_json::Value;
+use tauri::State;
+
+use crate::db::Db;
+use crate::models::{CustomList, RepeatingEvent, Task};
+
+type CmdResult<T> = Result<T, String>;
+
+fn err(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+#[tauri::command]
+pub fn get_config(db: State<'_, Db>) -> CmdResult<Value> {
+    db.get_config().map_err(err)
+}
+
+#[tauri::command]
+pub fn save_config(db: State<'_, Db>, config: Value) -> CmdResult<()> {
+    db.save_config(&config).map_err(err)
+}
+
+#[tauri::command]
+pub fn load_list(db: State<'_, Db>, list_id: String) -> CmdResult<Vec<Task>> {
+    db.load_list(&list_id).map_err(err)
+}
+
+#[tauri::command]
+pub fn save_list(db: State<'_, Db>, list_id: String, tasks: Vec<Task>) -> CmdResult<()> {
+    db.save_list(&list_id, &tasks).map_err(err)
+}
+
+#[tauri::command]
+pub fn delete_list(db: State<'_, Db>, list_id: String) -> CmdResult<()> {
+    db.delete_list(&list_id).map_err(err)
+}
+
+#[tauri::command]
+pub fn rename_list(db: State<'_, Db>, list_id: String, name: String) -> CmdResult<()> {
+    db.rename_list(&list_id, &name).map_err(err)
+}
+
+#[tauri::command]
+pub fn get_custom_lists(db: State<'_, Db>) -> CmdResult<Vec<CustomList>> {
+    db.get_custom_lists().map_err(err)
+}
+
+#[tauri::command]
+pub fn save_custom_lists(db: State<'_, Db>, lists: Vec<CustomList>) -> CmdResult<()> {
+    db.save_custom_lists(&lists).map_err(err)
+}
+
+#[tauri::command]
+pub fn load_repeating_events(db: State<'_, Db>) -> CmdResult<BTreeMap<String, RepeatingEvent>> {
+    db.load_repeating_events().map_err(err)
+}
+
+#[tauri::command]
+pub fn save_repeating_event(db: State<'_, Db>, event: RepeatingEvent) -> CmdResult<()> {
+    db.save_repeating_event(&event).map_err(err)
+}
+
+#[tauri::command]
+pub fn delete_repeating_event(db: State<'_, Db>, id: String) -> CmdResult<()> {
+    db.delete_repeating_event(&id).map_err(err)
+}
+
+#[tauri::command]
+pub fn load_event_dates(db: State<'_, Db>, date: String) -> CmdResult<BTreeMap<String, bool>> {
+    db.load_event_dates(&date).map_err(err)
+}
+
+#[tauri::command]
+pub fn save_event_dates(
+    db: State<'_, Db>,
+    date: String,
+    ids: BTreeMap<String, bool>,
+) -> CmdResult<()> {
+    db.save_event_dates(&date, &ids).map_err(err)
+}
+
+#[tauri::command]
+pub fn export_backup(db: State<'_, Db>, path: String) -> CmdResult<()> {
+    let backup = db.export_backup().map_err(err)?;
+    let body = serde_json::to_string(&backup).map_err(err)?;
+    std::fs::write(path, body).map_err(err)
+}
+
+#[tauri::command]
+pub fn import_backup(db: State<'_, Db>, path: String) -> CmdResult<()> {
+    let body = std::fs::read_to_string(path).map_err(err)?;
+    let data: Value = serde_json::from_str(&body).map_err(err)?;
+    db.import_backup(&data).map_err(err)
+}
+
+#[tauri::command]
+pub fn clear_all_data(db: State<'_, Db>) -> CmdResult<()> {
+    db.clear_all_data().map_err(err)
+}
+
+#[tauri::command]
+pub fn get_app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
