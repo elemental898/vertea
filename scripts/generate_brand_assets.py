@@ -109,7 +109,7 @@ def save_safari_pinned_tab():
 def main():
     ico_sizes = [16, 24, 32, 48, 64, 128, 256]
 
-    # electron-builder icons
+    # desktop bundle icons
     save_ico(ICO_MASTER, "build/icon.ico", ico_sizes)
     save_png(icon(512), "build/icon.png")
     save_icns("build/icon.icns")

@@ -9,6 +9,6 @@
 - [ ] Docs / i18n
 
 ## Checklist
-- [ ] Tested locally (`npm run electron:serve`)
+- [ ] Tested locally (`npm run tauri:dev` or `npm run dev`)
 - [ ] Screenshots attached (if UI changed)
 - [ ] No new warnings in build
