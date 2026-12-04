@@ -71,9 +71,9 @@
   "about": {
     "about": "About",
     "madeWith": "Made with",
-    "inCuba": "in Cuba",
-    "dev": "Developer and Designer",
-    "devName": "Manuel Ernesto García",
+    "authorRole": "Developer & Designer",
+    "inPoland": "in Poland",
+    "forkOf": "Vertea is a fork of",
     "version": "Version",
     "desc": "Vertea is a Minimalist Weekly Planner focused on privacy.",
     "site": "Visit Website",

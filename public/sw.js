@@ -1,12 +1,12 @@
-var cacheName = "v2.2.0";
+var cacheName = "v2.2.1";
 
 var contentToCache = [
   "/",
   "js/app.js",
   "js/chunk-vendors.js",
-  "/Avatar.webp",
+  "/Avatar.png",
   "/fonts/bootstrap-icons.1ed478a6.woff2",
-  "/WeekToDo-Logo-Color.svg",
+  "/img/logo-color.ico",
   "/manifest.json",
   "/fav_icons/android-chrome-192x192.png"
 ];

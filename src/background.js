@@ -26,7 +26,7 @@ async function createWindow() {
   let opts = {
     minWidth: 1000,
     minHeight: 600,
-    show: !config.get("runInBackground"),
+    show: !process.argv.includes("--hidden"),
     icon: path.join(__dirname, 'icon.png'),
     webPreferences: {
       nodeIntegration: process.env.ELECTRON_NODE_INTEGRATION,
@@ -111,7 +111,7 @@ if (!gotTheLock) {
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();
-    } else if (!app.dock.isVisible()) {
+    } else if (process.platform !== "darwin" || !app.dock.isVisible()) {
       showWindow(mainWindow);
     }
   });
@@ -168,6 +168,7 @@ function setOpenOnStartup(event, openOnStartup) {
   let autoLauncher = new AutoLaunch({
     name: "Vertea",
     path: app.getPath("exe"),
+    isHidden: true,
   });
   if (openOnStartup) {
     autoLauncher.enable();
@@ -203,17 +204,17 @@ function matchOpenOnStartup(event, openOnStartup) {
   let autoLauncher = new AutoLaunch({
     name: "Vertea",
     path: app.getPath("exe"),
+    isHidden: true,
   });
 
   autoLauncher
     .isEnabled()
     .then((isEnabled) => {
-      if (openOnStartup != isEnabled) {
-        if (openOnStartup) {
-          autoLauncher.enable();
-        } else {
-          autoLauncher.disable();
-        }
+      if (openOnStartup) {
+        // Re-enable to rewrite the autostart entry with --hidden.
+        autoLauncher.enable();
+      } else if (isEnabled) {
+        autoLauncher.disable();
       }
     })
     .catch(function (err) {
@@ -224,6 +225,7 @@ function matchOpenOnStartup(event, openOnStartup) {
 function showWindow(window) {
   if (process.platform === "darwin") app.dock.show();
   window.show();
+  window.focus();
   if (SplashScreenIsHidden) {
     SplashScreenIsHidden = false;
     setTimeout(function () {

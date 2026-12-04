@@ -11,14 +11,14 @@
           <img
             v-if="darkTheme"
             class="logo"
-            src="../../public/img/logo-white.png"
+            src="/img/logo-white.ico"
             alt="Vertea Logo"
             style="display: inline"
           />
           <img
             v-else
             class="logo"
-            src="../../public/img/logo-color.png"
+            src="/img/logo-color.ico"
             alt="Vertea Logo"
             style="display: inline"
           />
@@ -51,7 +51,6 @@ export default {
     };
   },
   mounted() {
-    const axios = require("axios").default;
     this.sponsors = []; // sponsors removed in Vertea fork
   },
   methods: {
@@ -149,7 +148,7 @@ export default {
 
 .logo {
   margin-right: 15px;
-  width: 25rem;
+  width: 8rem;
 }
 
 .splash-screen h1 {

@@ -101,8 +101,8 @@
         </div>
 
         <div v-show="!showCustomList && !showCalendar" style="margin: auto">
-          <img v-if="darkTheme" src="img/logo-white.png" />
-          <img v-else src="img/logo-color.png" />
+          <img v-if="darkTheme" src="img/logo-white.ico" />
+          <img v-else src="img/logo-color.ico" />
         </div>
       </div>
 

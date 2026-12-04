@@ -14,10 +14,12 @@ module.exports = {
         },
         win: {
           target: ["nsis"],
+          icon: "build/icon.ico",
         },
         mac: {
           category: "public.app-category.productivity",
           target: ["dmg", "pkg"],
+          icon: "build/icon.icns",
         },
       },
     },

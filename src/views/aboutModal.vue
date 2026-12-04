@@ -10,14 +10,14 @@
           <div class="d-flex flex-column" style="text-align: center; margin-top: 10px">
             <img
               class="logo align-self-center"
-              src="/img/logo-color.png"
+              src="/img/logo-color.ico"
               alt="Vertea"
               title="Vertea Logo"
               width="256"
             />
             <img
               class="logo logo-white align-self-center"
-              src="/img/logo-white.png"
+              src="/img/logo-white.ico"
               alt="Vertea"
               title="Vertea Logo"
               width="256"
@@ -39,31 +39,25 @@
               </div>
             </span>
             <div class="d-flex align-self-center">
-              <a href="https://github.com/elemental898/vertea" target="_blank" title="GitHub"> <i class="bi-github mx-2"></i></a>
-              <!-- <a href="https://twitter.com/weektodo" target="_blank" title="Twitter"> <i class="bi-twitter mx-2"></i></a> -->
-              <a href="https://github.com/manuelernestog/weektodo" target="_blank" title="Github">
-                <i class="bi-github mx-2"></i
-              ></a>
-              
+              <a href="https://github.com/elemental898/vertea" target="_blank" title="Vertea on GitHub"> <i class="bi-github mx-2"></i></a>
+              <a href="https://github.com/elemental898" target="_blank" title="elemental898 on GitHub"> <i class="bi-person-circle mx-2"></i></a>
             </div>
           </div>
           <div class="horizontal-divider mt-3 mb-3"></div>
           <div>
             <div style="margin-top: 10px">
               <div class="row">
-                <a href="https://manuelernestog.github.io" target="_blank" class="row" style="text-decoration: none">
+                <a href="https://github.com/elemental898" target="_blank" class="row" style="text-decoration: none">
                   <div class="col-md-3">
-                    <img
-                      class="align-self-center"
-                      src="Avatar.webp"
-                      alt="Manuel Ernesto Garcia"
-                      title="Manuel Ernesto Garcia"
-                      width="64"
-                    />
+                    <img class="align-self-center" src="Avatar.png" alt="Elemental" title="Elemental" width="64" />
                   </div>
                   <div class="col-md-9 pt-3">
-                    <h6 class="mb-1">{{ $t("about.devName") }}</h6>
-                    <div style="font-size: 0.7rem; opacity: 0.7">{{ $t("about.dev") }}</div>
+                    <h6 class="mb-1">
+                      Elemental
+                      <span style="font-size: 0.7rem; opacity: 0.6">@elemental898</span>
+                    </h6>
+                    <div style="font-size: 0.7rem; opacity: 0.7">{{ $t("about.authorRole") }}</div>
+                    <div style="font-size: 0.7rem; opacity: 0.7"><i class="bi-geo-alt"></i> Poland</div>
                   </div>
                 </a>
               </div>
@@ -72,24 +66,33 @@
                 class="text-center text-uppercase px-2 d-flex justify-content-center flex-wrap"
                 style="font-size: 0.8rem; opacity: 0.8; line-height: 20px"
               >
-                <a class="mx-2" href="https://github.com/manuelernestog/weektodo" target="_blank" style="text-decoration: none">
-                  {{ $t("about.sponsors") }}
-                </a>
-                <a class="mx-2" style="text-decoration: none" href="https://github.com/manuelernestog/weektodo" target="_blank">
+                <a
+                  class="mx-2"
+                  style="text-decoration: none"
+                  href="https://github.com/elemental898/vertea/graphs/contributors"
+                  target="_blank"
+                >
                   {{ $t("about.contributors") }}
                 </a>
-                <a class="mx-2" style="text-decoration: none" href="https://github.com/elemental898/vertea/blob/main/LICENSE" target="_blank">
+                <a
+                  class="mx-2"
+                  style="text-decoration: none"
+                  href="https://github.com/elemental898/vertea/blob/main/LICENSE"
+                  target="_blank"
+                >
                   {{ $t("about.license") }}
                 </a>
               </div>
               <div class="horizontal-divider mt-2 mb-3"></div>
-              <div class="d-flex">
-                <span style="margin-top: 10px; margin-right: 10px"
-                  >{{ $t("about.madeWith") }} <i class="bi-heart-fill" style="color: red"></i> {{ $t("about.inCuba") }}</span
+              <div class="d-flex justify-content-center">
+                <span style="margin-top: 10px"
+                  >{{ $t("about.madeWith") }} <i class="bi-heart-fill" style="color: red"></i> {{ $t("about.inPoland") }}</span
                 >
-                <a class="btn flex-fill" href="https://github.com/manuelernestog/weektodo" target="_blank"
-                  >{{ $t("donate.supportUs") }}
-                </a>
+              </div>
+              <div class="text-center mt-2 mb-2" style="font-size: 0.7rem; opacity: 0.6">
+                {{ $t("about.forkOf") }}
+                <a href="https://github.com/manuelernestog/weektodo" target="_blank" style="text-decoration: underline">WeekToDo</a>
+                by Manuel Ernesto
               </div>
             </div>
           </div>
