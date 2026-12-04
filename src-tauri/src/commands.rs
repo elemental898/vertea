@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use serde_json::Value;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use crate::db::Db;
 use crate::models::{CustomList, RepeatingEvent, Task};
@@ -103,4 +103,18 @@ pub fn clear_all_data(db: State<'_, Db>) -> CmdResult<()> {
 #[tauri::command]
 pub fn get_app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
+}
+
+#[tauri::command]
+pub fn set_tray_icon(app: AppHandle, dark: bool) {
+    let bytes: &[u8] = if dark {
+        include_bytes!("../../public/trayIconDark.png")
+    } else {
+        include_bytes!("../../public/trayIcon.png")
+    };
+    if let Ok(image) = tauri::image::Image::from_bytes(bytes) {
+        if let Some(tray) = app.tray_by_id("main-tray") {
+            let _ = tray.set_icon(Some(image));
+        }
+    }
 }

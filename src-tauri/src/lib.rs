@@ -78,6 +78,7 @@ pub fn run() {
             commands::import_backup,
             commands::clear_all_data,
             commands::get_app_version,
+            commands::set_tray_icon,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Vertea");

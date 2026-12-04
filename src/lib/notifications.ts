@@ -3,8 +3,9 @@ import { todoLists } from "../stores/todoLists";
 import { config } from "../stores/config";
 import { formatTime, todayId } from "./date";
 import { isTauri } from "./db";
+import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 
-let timers: ReturnType<typeof setTimeout>[] = [];
+let timers: number[] = [];
 
 export function playNotificationSound(sound: string): void {
   if (sound === "none") return;
@@ -37,7 +38,6 @@ function soundToFile(sound: string): string {
 
 async function notify(title: string, body: string): Promise<void> {
   if (isTauri()) {
-    const { isPermissionGranted, requestPermission, sendNotification } = await import("@tauri-apps/plugin-notification");
     let granted = await isPermissionGranted();
     if (!granted) granted = (await requestPermission()) === "granted";
     if (granted) sendNotification({ title, body });
@@ -50,7 +50,7 @@ async function notify(title: string, body: string): Promise<void> {
 /** Reschedule alarms for today's list (the legacy app only alerts on today). */
 export function refreshDayNotifications(listId: string): void {
   if (listId !== todayId()) return;
-  timers.forEach(clearTimeout);
+  timers.forEach(window.clearTimeout);
   timers = [];
   const list: Task[] = todoLists[listId] ?? [];
   const now = new Date();
@@ -60,7 +60,7 @@ export function refreshDayNotifications(listId: string): void {
     const at = new Date();
     at.setHours(hours, minutes, 0, 0);
     if (at < now) continue;
-    timers.push(setTimeout(() => void notify(formatTime(task.time, config.language), task.text), at.getTime() - now.getTime()));
+    timers.push(window.setTimeout(() => void notify(formatTime(task.time, config.language), task.text), at.getTime() - now.getTime()));
   }
 }
 

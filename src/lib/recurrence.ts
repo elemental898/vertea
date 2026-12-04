@@ -1,5 +1,5 @@
-import { RRule, rrulestr } from "rrule";
-import type { RepeatingEvent } from "../types";
+import { RRule, rrulestr, type Options } from "rrule";
+import type { RepeatingEvent, Task } from "../types";
 import { shortDate, weekdayName } from "./date";
 
 export interface RuleDraft {
@@ -28,7 +28,7 @@ const weekdayKeys = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 /** Build an RRule from the editor draft, or null when no recurrence is selected. */
 export function buildRule(draft: RuleDraft, listId: string): RRule | null {
   if (!draft.repeatingType) return null;
-  const options: ConstructorParameters<typeof RRule>[0] = {
+  const options: Partial<Options> = {
     freq: Number(draft.repeatingType),
     interval: draft.interval || 1,
     dtstart: new Date(Date.UTC(Number(listId.slice(0, 4)), Number(listId.slice(4, 6)) - 1, Number(listId.slice(6, 8))))

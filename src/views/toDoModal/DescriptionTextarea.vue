@@ -34,6 +34,10 @@ function resize() {
   textarea.value.style.height = `${textarea.value.scrollHeight}px`;
 }
 
+function openMarkdownHelp() {
+  window.open("https://commonmark.org/help/", "_blank", "noopener,noreferrer");
+}
+
 function done() {
   editing.value = false;
   emit("updated-description", value.value);
@@ -59,7 +63,7 @@ function done() {
         type="button"
         class="absolute bottom-2 right-2 opacity-40 hover:opacity-100"
         :title="$t('todoDetails.markdown')"
-        @mousedown.prevent="window.open('https://commonmark.org/help/', '_blank')"
+        @mousedown.prevent="openMarkdownHelp"
       >
         <PhMarkdownLogo :size="18" />
       </button>

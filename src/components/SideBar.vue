@@ -14,7 +14,7 @@ import {
 } from "@phosphor-icons/vue";
 import { config } from "../stores/config";
 import { addCustomList, customLists, saveCustomLists } from "../stores/todoLists";
-import { modalOpen } from "../stores/ui";
+import { editingCustomListId, modalOpen } from "../stores/ui";
 import { todayId } from "../lib/date";
 
 const emit = defineEmits<{ changeDate: [id: string] }>();
@@ -38,6 +38,7 @@ function onDatePicked() {
 async function newCustomList() {
   const id = `${todayId()}T${String(Date.now()).slice(-7)}`;
   await addCustomList(id, "");
+  editingCustomListId.value = id;
   await saveCustomLists();
 }
 

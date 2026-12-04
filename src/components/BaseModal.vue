@@ -8,11 +8,12 @@ import {
   DialogTitle
 } from "reka-ui";
 
-defineProps<{
+const props = defineProps<{
   open: boolean;
   title?: string;
   fullscreen?: boolean;
   width?: string;
+  closable?: boolean;
 }>();
 const emit = defineEmits<{ "update:open": [value: boolean] }>();
 </script>
@@ -25,6 +26,8 @@ const emit = defineEmits<{ "update:open": [value: boolean] }>();
         class="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[min(92vw,var(--modal-width,40rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-white shadow-xl outline-none dark:border-border-dark dark:bg-panel-dark"
         :class="fullscreen ? 'h-[85vh] w-[90vw] max-w-none' : ''"
         :style="{ '--modal-width': width ?? '40rem' }"
+        @escape-key-down="props.closable === false && $event.preventDefault()"
+        @pointer-down-outside="props.closable === false && $event.preventDefault()"
       >
         <header
           v-if="title || $slots.header"
@@ -34,6 +37,7 @@ const emit = defineEmits<{ "update:open": [value: boolean] }>();
             <DialogTitle class="m-0 text-base font-medium">{{ title }}</DialogTitle>
           </slot>
           <DialogClose
+            v-if="props.closable !== false"
             class="rounded p-1 text-xl leading-none text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
             :aria-label="'Close'"
           >

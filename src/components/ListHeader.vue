@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -11,7 +11,7 @@ import {
 import { PhCheckFat, PhDotsThreeVertical, PhListPlus, PhProhibit, PhSortAscending, PhTrash, PhXCircle } from "@phosphor-icons/vue";
 import { config } from "../stores/config";
 import { checkAllItems, customLists, moveUndoneItems, renameCustomList, saveList, todoLists } from "../stores/todoLists";
-import { listToClear, listToRemove, pushToast } from "../stores/ui";
+import { editingCustomListId, listToClear, listToRemove, pushToast } from "../stores/ui";
 import { addDays, longDate, todayId, weekdayName } from "../lib/date";
 import { refreshDayNotifications } from "../lib/notifications";
 import { reorderTasksList, todoListToString } from "../lib/tasks";
@@ -26,6 +26,13 @@ const isToday = computed(() => props.id === todayId());
 const locale = computed(() => config.language.replace("_", "-"));
 const tasks = computed(() => todoLists[props.id] ?? []);
 const allChecked = computed(() => tasks.value.length > 0 && tasks.value.every((task) => task.checked));
+
+onMounted(() => {
+  if (props.custom && editingCustomListId.value === props.id) {
+    editingCustomListId.value = null;
+    void startRename();
+  }
+});
 
 async function startRename() {
   if (!props.custom) return;

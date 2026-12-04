@@ -1,6 +1,7 @@
 import { reactive, ref } from "vue";
 import type { CustomList, Task } from "../types";
 import { db } from "../lib/db";
+import { config } from "./config";
 import { reorderTasksList } from "../lib/tasks";
 
 export const todoLists = reactive<Record<string, Task[]>>({});
@@ -86,7 +87,6 @@ export function moveUndoneItems(originId: string, destinyId: string): number {
 }
 
 export async function reorderWithConfig(listId: string): Promise<void> {
-  const { config } = await import("./config");
   if (config.autoReorderTasks) todoLists[listId] = reorderTasksList(todoLists[listId]);
   await saveList(listId);
 }

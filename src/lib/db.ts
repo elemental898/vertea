@@ -1,5 +1,7 @@
 import type { Config, CustomList, RepeatingEvent, Task } from "../types";
 import { todayId } from "./date";
+import { invoke } from "@tauri-apps/api/core";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 
 const BROWSER_STORAGE_KEY = "vertea.browser";
 
@@ -201,10 +203,7 @@ function buildBackup(state: BrowserState) {
 }
 
 async function call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
-  if (isTauri()) {
-    const { invoke } = await import("@tauri-apps/api/core");
-    return invoke<T>(command, args);
-  }
+  if (isTauri()) return invoke<T>(command, args);
   return browser.call<T>(command, args);
 }
 
@@ -229,10 +228,8 @@ export const db = {
 /** Export the database through the native save dialog (Tauri) or a download (web). */
 export async function exportBackup(): Promise<void> {
   if (isTauri()) {
-    const { save } = await import("@tauri-apps/plugin-dialog");
-    const path = await save({ defaultPath: "VerteaBackup.wtdb", filters: [{ name: "Vertea backup", extensions: ["wtdb", "json"] }] });
+    const path = await saveDialog({ defaultPath: "VerteaBackup.wtdb", filters: [{ name: "Vertea backup", extensions: ["wtdb", "json"] }] });
     if (!path) return;
-    const { invoke } = await import("@tauri-apps/api/core");
     await invoke("export_backup", { path });
     return;
   }
@@ -248,10 +245,8 @@ export async function exportBackup(): Promise<void> {
 /** Import a backup selected by the user. Returns false when cancelled. */
 export async function importBackup(): Promise<boolean> {
   if (isTauri()) {
-    const { open } = await import("@tauri-apps/plugin-dialog");
-    const path = await open({ multiple: false, filters: [{ name: "Vertea backup", extensions: ["wtdb", "json"] }] });
+    const path = await openDialog({ multiple: false, filters: [{ name: "Vertea backup", extensions: ["wtdb", "json"] }] });
     if (!path) return false;
-    const { invoke } = await import("@tauri-apps/api/core");
     await invoke("import_backup", { path });
     return true;
   }
@@ -271,3 +266,4 @@ export async function importBackup(): Promise<boolean> {
 }
 
 export const browserStorageKey = BROWSER_STORAGE_KEY;
+export const browserBackend = browser;

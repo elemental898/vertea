@@ -59,6 +59,25 @@ function onTextClick(event: MouseEvent) {
   }, 220);
 }
 
+function hideActive(event: MouseEvent) {
+  const next = event.relatedTarget as Node | null;
+  if (next && document.getElementById("todo-item-active")?.contains(next)) return;
+  if (activeTodo.value?.container === container.value) activeTodo.value = null;
+}
+
+function startDrag(event: DragEvent) {
+  if (!event.dataTransfer) return;
+  event.dataTransfer.effectAllowed = "move";
+  event.dataTransfer.setData("item", JSON.stringify(props.task));
+  event.dataTransfer.setData("index", String(props.index));
+  activeTodo.value = null;
+  document.getElementById("app-container")?.classList.add("dragging-item");
+}
+
+function endDrag() {
+  document.getElementById("app-container")?.classList.remove("dragging-item");
+}
+
 function showActive() {
   if (editing.value || !container.value) return;
   activeTodo.value = {
@@ -74,7 +93,15 @@ const timeLabel = computed(() => formatTime(props.task.time, config.language));
 </script>
 
 <template>
-  <div class="border-b border-border dark:border-border-dark" @mouseenter="showActive">
+  <div
+    ref="container"
+    class="border-b border-border dark:border-border-dark"
+    draggable="true"
+    @mouseenter="showActive"
+    @mouseleave="hideActive"
+    @dragstart="startDrag"
+    @dragend="endDrag"
+  >
     <div v-if="!editing" class="flex min-h-[26px] items-start px-2 py-0.5 text-sm leading-5">
       <span class="flex min-w-0 flex-1 items-start gap-1">
         <PhCheckCircle

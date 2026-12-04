@@ -17,6 +17,7 @@ export const modalOpen = reactive({
   donate: false
 });
 export const importing = ref<null | string>(null);
+export const editingCustomListId = ref<string | null>(null);
 let toastId = 0;
 
 export function pushToast(text: string, subText?: string, onSubText?: () => void): number {
