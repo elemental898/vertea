@@ -27,35 +27,38 @@ const emit = defineEmits<{ change: [emoji: string] }>();
         <PopoverContent
           :side-offset="6"
           align="start"
-          class="z-[70] w-64 rounded-lg border border-border bg-white p-2 shadow-xl outline-none dark:border-border-dark dark:bg-panel-dark"
+          :collision-padding="12"
+          class="z-[70] w-60 rounded-lg border border-border bg-white p-1.5 shadow-xl outline-none dark:border-border-dark dark:bg-panel-dark"
         >
-        <div v-for="(group, groupIndex) in EMOJI_GROUPS" :key="group.key" class="mb-1 last:mb-0">
-          <p class="m-0 px-1 pb-0.5 text-[11px] font-medium uppercase text-gray-400">
-            {{ $t(`emojiGroups.${group.key}`) }}
-          </p>
-          <div class="flex flex-wrap">
-            <button
-              v-for="option in group.emojis"
-              :key="option"
-              type="button"
-              class="flex h-7 w-7 items-center justify-center rounded text-base hover:bg-black/5 dark:hover:bg-white/10"
-              :class="emoji === option ? 'bg-black/10 dark:bg-white/15' : ''"
-              :aria-label="option"
-              @click="emit('change', option)"
-            >
-              {{ option }}
-            </button>
+          <div class="max-h-64 overflow-y-auto pr-0.5">
+            <div v-for="(group, groupIndex) in EMOJI_GROUPS" :key="group.key" class="mb-1 last:mb-0">
+              <p class="m-0 px-1 pb-0.5 text-[10px] font-medium uppercase tracking-wide text-gray-400">
+                {{ $t(`emojiGroups.${group.key}`) }}
+              </p>
+              <div class="flex flex-wrap">
+                <button
+                  v-for="option in group.emojis"
+                  :key="option"
+                  type="button"
+                  class="flex h-6 w-6 items-center justify-center rounded text-sm hover:bg-black/5 dark:hover:bg-white/10"
+                  :class="emoji === option ? 'bg-black/10 dark:bg-white/15' : ''"
+                  :aria-label="option"
+                  @click="emit('change', option)"
+                >
+                  {{ option }}
+                </button>
+              </div>
+              <div v-if="groupIndex !== EMOJI_GROUPS.length - 1" class="my-1 h-px bg-border dark:bg-border-dark" />
+            </div>
           </div>
-          <div v-if="groupIndex !== EMOJI_GROUPS.length - 1" class="my-1 h-px bg-border dark:bg-border-dark" />
-        </div>
-        <button
-          v-if="emoji"
-          type="button"
-          class="mt-1 w-full rounded px-1 py-1 text-xs text-gray-500 hover:bg-black/5 dark:hover:bg-white/10"
-          @click="emit('change', '')"
-        >
-          {{ $t("categories.emojiNone") }}
-        </button>
+          <button
+            v-if="emoji"
+            type="button"
+            class="mt-1 w-full rounded px-1 py-1 text-xs text-gray-500 hover:bg-black/5 dark:hover:bg-white/10"
+            @click="emit('change', '')"
+          >
+            {{ $t("categories.emojiNone") }}
+          </button>
         </PopoverContent>
       </PopoverPortal>
     </PopoverRoot>

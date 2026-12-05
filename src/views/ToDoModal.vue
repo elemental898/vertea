@@ -328,10 +328,8 @@ async function removeAllRepeating() {
     @update:open="modalOpen.todo = $event"
   >
     <template #header>
-      <div class="flex min-w-0 flex-1 items-center gap-2 text-sm">
-        <span v-if="seriesMode" class="truncate opacity-70">{{ $t("categories.series") }}</span>
-      </div>
-      <div class="flex items-center gap-1">
+      <div class="flex min-w-0 flex-1 items-center gap-1">
+        <span v-if="seriesMode" class="mr-1 truncate text-sm opacity-70">{{ $t("categories.series") }}</span>
         <TimePicker :time="todo.time" @time-selected="changeTime" />
         <button
           type="button"
@@ -350,6 +348,8 @@ async function removeAllRepeating() {
           @repeating-event-selected="changeRepeating"
         />
         <CategoryPicker :category="todo.category" @change="changeCategory" />
+      </div>
+      <div class="flex shrink-0 items-center gap-1">
         <PriorityPicker :priority="todo.priority" @change="changePriority" />
         <DropdownMenuRoot>
           <DropdownMenuTrigger as-child>

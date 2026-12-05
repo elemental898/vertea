@@ -675,3 +675,29 @@ test("search is off by default and turns on from the Experimental tab", async ({
   await page.keyboard.press("Control+k");
   await expect(page.getByPlaceholder("Search tasks")).toBeVisible();
 });
+
+test("interface cues sit in an audible, ranked loudness band", async ({ page }) => {
+  await page.goto("/");
+  // Rendered offline in the page, so this asserts what a speaker receives
+  // rather than the gain numbers in the source.
+  const levels = await page.evaluate(async () => {
+    // A variable path keeps TypeScript from resolving a browser-relative module.
+    const modulePath = "/src/lib/sfx.ts";
+    const mod = await import(/* @vite-ignore */ modulePath);
+    const cues = ["complete", "uncomplete", "delete", "reorder", "add"] as const;
+    const out: Record<string, number> = {};
+    for (const cue of cues) out[cue] = (await mod.measureCue(cue)).peakDb;
+    return out;
+  });
+
+  // System UI sounds peak around -10 dBFS; anything under -24 is inaudible on a
+  // laptop against any background. Every cue must clear that floor.
+  for (const [cue, db] of Object.entries(levels)) {
+    expect(db, `${cue} too quiet`).toBeGreaterThan(-24);
+    expect(db, `${cue} too loud`).toBeLessThan(-4);
+  }
+  // Completing is the loudest event; a drag landing is ambient, not an event.
+  expect(levels.complete).toBeGreaterThan(levels.delete);
+  expect(levels.delete).toBeGreaterThan(levels.reorder);
+  expect(levels.uncomplete).toBeGreaterThan(levels.reorder);
+});
