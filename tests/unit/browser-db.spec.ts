@@ -70,6 +70,10 @@ describe("browser persistence backend", () => {
     ]);
     expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "WORK" })[0].index).toBe(1);
     expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "needle" })[0].index).toBe(2);
+    // The palette applies a 2-character floor; the backend matches any non-empty
+    // query, because a lone `%` is a legitimate literal search.
+    expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "m" }).length).toBeGreaterThan(0);
     expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "a" })).toEqual([]);
+    expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "   " })).toEqual([]);
   });
 });

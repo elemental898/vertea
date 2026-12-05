@@ -446,10 +446,9 @@ impl Db {
 
     pub fn search_tasks(&self, query: &str, limit: usize) -> rusqlite::Result<Vec<SearchHit>> {
         let trimmed = query.trim();
-        // Floor of 2 chars for ordinary queries; single LIKE metas still run so
-        // literal `%`/`_` search (and its escape tests) works.
-        let chars = trimmed.chars().count();
-        if limit == 0 || chars == 0 || (chars < 2 && !matches!(trimmed, "%" | "_" | "\\")) {
+        // The palette enforces the 2-character floor; the data layer stays general
+        // because a lone `%` or `_` is a legitimate literal search.
+        if limit == 0 || trimmed.is_empty() {
             return Ok(Vec::new());
         }
         let pattern = format!("%{}%", escape_like(trimmed));
@@ -873,6 +872,8 @@ mod tests {
         assert_eq!(db.search_tasks("100%", 50).unwrap().len(), 2);
         assert_eq!(db.search_tasks("%", 50).unwrap().len(), 2); // literal, not wildcard: only the "100%" rows
         assert_eq!(db.search_tasks("_", 50).unwrap().len(), 0); // no task text contains an underscore
+        assert!(db.search_tasks("   ", 50).unwrap().is_empty()); // blank queries never scan
+        assert!(db.search_tasks("100%", 0).unwrap().is_empty()); // limit 0 means no results
         let hits = db.search_tasks("100%", 1).unwrap();
         assert_eq!(hits.len(), 1);
         assert!(!hits[0].checked, "unchecked ranks first");

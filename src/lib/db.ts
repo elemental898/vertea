@@ -160,7 +160,7 @@ const browser = {
         return "3.1.0" as T;
       case "search_tasks": {
         const needle = String(args.query ?? "").trim().toLowerCase();
-        if (needle.length === 0 || (needle.length < 2 && needle !== "%" && needle !== "_" && needle !== "\\")) {
+        if (needle.length === 0) {
           return [] as unknown as T;
         }
         const limit = Number(args.limit ?? 50);
