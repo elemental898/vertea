@@ -676,28 +676,99 @@ test("search is off by default and turns on from the Experimental tab", async ({
   await expect(page.getByPlaceholder("Search tasks")).toBeVisible();
 });
 
-test("interface cues sit in an audible, ranked loudness band", async ({ page }) => {
+test("interface cues follow the earcon guidelines", async ({ page }) => {
   await page.goto("/");
   // Rendered offline in the page, so this asserts what a speaker receives
   // rather than the gain numbers in the source.
-  const levels = await page.evaluate(async () => {
+  const cues = await page.evaluate(async () => {
     // A variable path keeps TypeScript from resolving a browser-relative module.
     const modulePath = "/src/lib/sfx.ts";
     const mod = await import(/* @vite-ignore */ modulePath);
-    const cues = ["complete", "uncomplete", "delete", "reorder", "add"] as const;
-    const out: Record<string, number> = {};
-    for (const cue of cues) out[cue] = (await mod.measureCue(cue)).peakDb;
+    const names = ["complete", "uncomplete", "delete", "reorder", "add"] as const;
+    const out: Record<string, { peakDb: number; notes: typeof mod.CUES.add }> = {};
+    for (const name of names) {
+      out[name] = { ...(await mod.measureCue(name)), notes: mod.CUES[name] };
+    }
     return out;
   });
 
-  // System UI sounds peak around -10 dBFS; anything under -24 is inaudible on a
-  // laptop against any background. Every cue must clear that floor.
-  for (const [cue, db] of Object.entries(levels)) {
-    expect(db, `${cue} too quiet`).toBeGreaterThan(-24);
-    expect(db, `${cue} too loud`).toBeLessThan(-4);
+  const names = Object.keys(cues);
+  // Every cue audibly clears a laptop's noise floor without being startling.
+  for (const name of names) {
+    expect(cues[name].peakDb, `${name} too quiet`).toBeGreaterThan(-17);
+    expect(cues[name].peakDb, `${name} too loud`).toBeLessThan(-5);
   }
-  // Completing is the loudest event; a drag landing is ambient, not an event.
-  expect(levels.complete).toBeGreaterThan(levels.delete);
-  expect(levels.delete).toBeGreaterThan(levels.reorder);
-  expect(levels.uncomplete).toBeGreaterThan(levels.reorder);
+
+  // Brewster et al.: intensity must stay in a narrow band, or volume changes
+  // silence some cues and make others annoying. Rhythm and pitch carry meaning.
+  const peaks = names.map((name) => cues[name].peakDb);
+  expect(Math.max(...peaks) - Math.min(...peaks), "cue loudness spread").toBeLessThan(8);
+
+  // "Simple tones such as sine waves are not effective": every note is built
+  // from multiple harmonics.
+  for (const name of names) {
+    for (const note of cues[name].notes) expect(note.partials, `${name} needs harmonics`).toBeGreaterThanOrEqual(3);
+  }
+
+  // A family is told apart by rhythm first, so no two cues share a note count.
+  const rhythms = names.map((name) => cues[name].notes.length);
+  expect(new Set(rhythms).size, "cues must differ in rhythm").toBe(rhythms.length);
+
+  // Notes under 82.5 ms go unnoticed unless the cue has one or two notes.
+  for (const name of names) {
+    if (cues[name].notes.length <= 2) continue;
+    for (const note of cues[name].notes) expect(note.dur, `${name} note too short`).toBeGreaterThanOrEqual(0.0825);
+  }
+
+  // Accent the first note, so a multi-note cue reads as one rhythmic unit.
+  for (const name of names) {
+    if (cues[name].notes.length > 1) expect(cues[name].notes[1].at, `${name} spacing`).toBeGreaterThan(0);
+  }
+
+  // Completion is the celebratory moment, so it is the loudest cue.
+  expect(cues.complete.peakDb).toBeGreaterThan(cues.reorder.peakDb);
+});
+
+test("a reorder cue plays on every drop, not once per gesture window", async ({ page }) => {
+  // Count oscillators: each cue builds one per harmonic, so a single reorder
+  // drop is exactly the partial count of its note.
+  await page.evaluate(() => {
+    const state = window as unknown as { __oscillators: number };
+    state.__oscillators = 0;
+    const original = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function (this: AudioContext) {
+      state.__oscillators++;
+      return original.call(this);
+    };
+  });
+
+  await addTask(page, "first drop");
+  await addTask(page, "second drop");
+
+  const dropTask = async () => {
+    const rows = page.locator(`#list${DAY()}`).locator("[data-dragrow]");
+    const source = (await rows.first().boundingBox())!;
+    const target = (await rows.last().boundingBox())!;
+    await page.mouse.move(source.x + 10, source.y + source.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(250); // clear the 150 ms hold threshold
+    await page.mouse.move(source.x + 10, source.y + source.height / 2 + 12);
+    await page.waitForTimeout(60);
+    await page.mouse.move(source.x + 10, target.y + target.height - 2);
+    await page.waitForTimeout(120);
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+  };
+
+  const count = () => page.evaluate(() => (window as unknown as { __oscillators: number }).__oscillators);
+  const before = await count();
+  await dropTask();
+  const afterFirst = await count();
+  await dropTask();
+  const afterSecond = await count();
+
+  expect(afterFirst - before, "first drop plays a cue").toBeGreaterThan(0);
+  // The second drop must add its own cue. A rate limit would swallow it.
+  expect(afterSecond - afterFirst, "second drop plays again").toBeGreaterThan(0);
+  expect(afterSecond - afterFirst).toBe(afterFirst - before);
 });
