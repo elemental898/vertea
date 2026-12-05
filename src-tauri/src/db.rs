@@ -27,6 +27,18 @@ impl Db {
     }
 
     fn init(conn: Connection) -> rusqlite::Result<Self> {
+        // SQLite's built-in lower() folds ASCII only, while the browser build folds
+        // with JS toLowerCase(). Register a Unicode fold so both searches agree.
+        conn.create_scalar_function(
+            "lower_unicode",
+            1,
+            rusqlite::functions::FunctionFlags::SQLITE_UTF8
+                | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
+            |ctx| {
+                let value: Option<String> = ctx.get(0)?;
+                Ok(value.map(|text| text.to_lowercase()))
+            },
+        )?;
         conn.execute_batch(
             "PRAGMA foreign_keys = ON;
              PRAGMA journal_mode = WAL;
@@ -451,15 +463,18 @@ impl Db {
         if limit == 0 || trimmed.is_empty() {
             return Ok(Vec::new());
         }
-        let pattern = format!("%{}%", escape_like(trimmed));
+        let pattern = format!("%{}%", escape_like(&trimmed.to_lowercase()));
         let conn = self.lock();
         let mut stmt = conn.prepare(
             "SELECT t.list_id, t.position, t.text, t.checked
              FROM tasks t
-             WHERE t.text LIKE ?1 ESCAPE '\\'
-                OR t.description LIKE ?1 ESCAPE '\\'
-                OR t.tags LIKE ?1 ESCAPE '\\'
-                OR EXISTS (SELECT 1 FROM subtasks s WHERE s.task_id = t.id AND s.text LIKE ?1 ESCAPE '\\')
+             WHERE lower_unicode(t.text) LIKE ?1 ESCAPE '\\'
+                OR lower_unicode(t.description) LIKE ?1 ESCAPE '\\'
+                -- Match parsed tag values, not the stored JSON: `LIKE` over the raw
+                -- array would hit `[]` for every untagged row and miss tags containing
+                -- a quote or backslash (which JSON escapes).
+                OR EXISTS (SELECT 1 FROM json_each(t.tags) WHERE lower_unicode(json_each.value) LIKE ?1 ESCAPE '\\')
+                OR EXISTS (SELECT 1 FROM subtasks s WHERE lower_unicode(s.text) LIKE ?1 ESCAPE '\\')
              ORDER BY t.checked ASC, t.list_id ASC, t.position ASC
              LIMIT ?2",
         )?;
@@ -851,11 +866,22 @@ mod tests {
             .unwrap();
 
         assert_eq!(db.search_tasks("ship", 50).unwrap().len(), 1);
-        // SQLite's LIKE is ASCII case-insensitive, so the tag matches regardless of case.
+        // Case folding is Unicode-wide and must match the browser build.
         assert_eq!(db.search_tasks("work", 50).unwrap()[0].text, "ship it");
         assert_eq!(db.search_tasks("WORK", 50).unwrap()[0].text, "ship it");
         assert_eq!(db.search_tasks("notes", 50).unwrap().len(), 2); // sample desc, both tasks
         assert_eq!(db.search_tasks("two", 50).unwrap().len(), 2); // sample subtask, both tasks
+
+        // A JSON-escaped tag must match its real text, and no query may match the
+        // stored `[]` blob of an untagged task.
+        let mut quoted = sample_task("quoted", "20261205");
+        quoted.tags = vec!["a\"b".into()];
+        let mut accented = sample_task("accented", "20261205");
+        accented.tags = vec!["Épico".into()];
+        db.save_list("20261205", &[quoted, accented]).unwrap();
+        assert_eq!(db.search_tasks("a\"b", 50).unwrap().len(), 1);
+        assert_eq!(db.search_tasks("épico", 50).unwrap().len(), 1);
+        assert!(db.search_tasks("[]", 50).unwrap().is_empty());
     }
 
     #[test]

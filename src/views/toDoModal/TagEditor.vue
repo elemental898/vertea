@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { PhX } from "@phosphor-icons/vue";
-import { MAX_TAG_LENGTH, addTag, normalizeTag, removeTag } from "../../lib/tags";
+import { MAX_TAG_LENGTH, addTag, removeTag } from "../../lib/tags";
 
 const props = defineProps<{ tags: string[] }>();
 const emit = defineEmits<{ change: [tags: string[]] }>();
@@ -10,8 +10,11 @@ const draft = ref("");
 function onEnter() {
   const raw = draft.value;
   draft.value = "";
-  if (normalizeTag(raw) === null) return;
-  emit("change", addTag(props.tags, raw));
+  const next = addTag(props.tags, raw);
+  // `addTag` returns its input when the tag is a duplicate; emitting that would
+  // look like a change and detach a recurring instance from its series.
+  if (next === props.tags) return;
+  emit("change", next);
 }
 
 function onRemove(tag: string) {

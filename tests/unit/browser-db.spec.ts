@@ -60,7 +60,9 @@ describe("browser persistence backend", () => {
         "20261205": [
           { ...newTask("20261205", "Buy Milk"), desc: "", tags: [] },
           { ...newTask("20261205", "ship it"), tags: ["Work"] },
-          { ...newTask("20261205", "second"), subTaskList: [{ text: "needle", checked: false }] }
+          { ...newTask("20261205", "second"), subTaskList: [{ text: "needle", checked: false }] },
+          { ...newTask("20261205", "quoted"), tags: ['a"b'] },
+          { ...newTask("20261205", "accented"), tags: ["Épico"] }
         ]
       },
       customLists: [], repeatingEvents: {}, eventDates: {}
@@ -68,12 +70,18 @@ describe("browser persistence backend", () => {
     expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "milk" })).toEqual([
       { listId: "20261205", index: 0, text: "Buy Milk", checked: false }
     ]);
-    expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "WORK" })[0].index).toBe(1);
-    expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "needle" })[0].index).toBe(2);
+    // Same contract as Rust: tags match by their real text, and case folding is
+    // Unicode-wide on both sides.
+    expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "WORK" })[0].text).toBe("ship it");
+    expect(browserBackend.call<SearchHit[]>("search_tasks", { query: 'a"b' })[0].text).toBe("quoted");
+    expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "épico" })[0].text).toBe("accented");
+    expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "needle" })[0].text).toBe("second");
+    // An untagged task must not match the empty tag list.
+    expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "[]" })).toEqual([]);
     // The palette applies a 2-character floor; the backend matches any non-empty
     // query, because a lone `%` is a legitimate literal search.
     expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "m" }).length).toBeGreaterThan(0);
-    expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "a" })).toEqual([]);
+    expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "zzzz" })).toEqual([]);
     expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "   " })).toEqual([]);
   });
 });

@@ -167,10 +167,12 @@ const browser = {
         const hits: SearchHit[] = [];
         for (const [listId, tasks] of Object.entries(state.lists)) {
           tasks.forEach((task, index) => {
-            const haystack = [task.text, task.desc, ...(task.tags ?? []), ...(task.subTaskList ?? []).map((sub) => sub.text)]
-              .join("\n")
-              .toLowerCase();
-            if (haystack.includes(needle)) hits.push({ listId, index, text: task.text, checked: task.checked });
+            // Field by field, like the Rust query: joining first would let a query
+            // match across a boundary that no single field contains.
+            const fields = [task.text, task.desc, ...(task.tags ?? []), ...(task.subTaskList ?? []).map((sub) => sub.text)];
+            if (fields.some((field) => (field ?? "").toLowerCase().includes(needle))) {
+              hits.push({ listId, index, text: task.text, checked: task.checked });
+            }
           });
         }
         hits.sort((a, b) => Number(a.checked) - Number(b.checked) || a.listId.localeCompare(b.listId) || a.index - b.index);

@@ -227,12 +227,11 @@ const recurringTask = (text: string) => ({
   subTaskList: [],
   color: "none",
   priority: 0,
-  tags: [],
   time: null,
   alarm: false,
-  repeatingEvent: "ev1"
+  repeatingEvent: "ev1",
+  tags: ["Team"]
 });
-
 const recurringEvent = {
   id: "ev1",
   startDate: "2026-01-01T00:00:00.000Z",
@@ -550,4 +549,43 @@ test("searches by tag and opens the real task", async ({ page }) => {
   await expect(hit).toHaveCount(1);
   await hit.click();
   await expect(page.locator("[data-todo-title]")).toContainText("ship the release");
+});
+
+test("re-typing a tag the recurring task already has keeps it in its series", async ({ page }) => {
+  await page.evaluate(
+    (value) => localStorage.setItem("vertea.browser", value),
+    JSON.stringify({
+      config: { ...config(), firstTimeOpen: false },
+      lists: {},
+      customLists: [],
+      repeatingEvents: { ev1: recurringEvent },
+      eventDates: {}
+    })
+  );
+  await page.reload();
+  await ready(page);
+
+  // The generated instance carries the series tag.
+  const row = page.locator(`#list${DAY()}`).locator("[data-dragrow]", { hasText: "Daily standup" });
+  await expect(row.locator("[data-tag-chip]")).toHaveText(["Team"]);
+  const overlay = await hoverOverlay(page, "Daily standup");
+  await overlay.locator("button").nth(1).click();
+
+  // Re-entering the same tag in different case is a no-op: `addTag` dedupes it,
+  // so it must not detach the instance from its series.
+  const tagInput = page.getByPlaceholder("Add tag");
+  await tagInput.fill("team");
+  await tagInput.press("Enter");
+  await expect(page.locator("[data-tag-edit-chip]")).toHaveText(["Team"]);
+  await page.keyboard.press("Escape");
+
+  // The series link is persisted, not rendered: read it back from storage.
+  const linked = await page.evaluate((day) => {
+    const raw = JSON.parse(localStorage.getItem("vertea.browser") as string);
+    const task = (raw.lists[day] as { text: string; repeatingEvent: string | null }[]).find(
+      (candidate) => candidate.text === "Daily standup"
+    );
+    return task?.repeatingEvent ?? null;
+  }, DAY() as unknown as string);
+  expect(linked).toBe("ev1");
 });

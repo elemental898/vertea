@@ -63,6 +63,7 @@ watch(
     if (!open) {
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = null;
+      requestId++; // a close must also invalidate an in-flight request
       query.value = "";
       hits.value = [];
       active.value = 0;
