@@ -474,7 +474,7 @@ impl Db {
                 -- array would hit `[]` for every untagged row and miss tags containing
                 -- a quote or backslash (which JSON escapes).
                 OR EXISTS (SELECT 1 FROM json_each(t.tags) WHERE lower_unicode(json_each.value) LIKE ?1 ESCAPE '\\')
-                OR EXISTS (SELECT 1 FROM subtasks s WHERE lower_unicode(s.text) LIKE ?1 ESCAPE '\\')
+                OR EXISTS (SELECT 1 FROM subtasks s WHERE s.task_id = t.id AND lower_unicode(s.text) LIKE ?1 ESCAPE '\\')
              ORDER BY t.checked ASC, t.list_id ASC, t.position ASC
              LIMIT ?2",
         )?;
@@ -882,6 +882,24 @@ mod tests {
         assert_eq!(db.search_tasks("a\"b", 50).unwrap().len(), 1);
         assert_eq!(db.search_tasks("épico", 50).unwrap().len(), 1);
         assert!(db.search_tasks("[]", 50).unwrap().is_empty());
+    }
+
+    #[test]
+    fn subtask_matches_are_scoped_to_their_task() {
+        let db = Db::open_in_memory().unwrap();
+        let mut with_sub = sample_task("task with subtask", "20261205");
+        with_sub.sub_task_list = vec![SubTask {
+            id: None,
+            text: "distinctive".into(),
+            checked: false,
+        }];
+        let mut bare = sample_task("task without subtasks", "20261205");
+        bare.sub_task_list = Vec::new();
+        db.save_list("20261205", &[with_sub, bare]).unwrap();
+
+        let hits = db.search_tasks("distinctive", 50).unwrap();
+        assert_eq!(hits.len(), 1, "a subtask must not match unrelated tasks");
+        assert_eq!(hits[0].text, "task with subtask");
     }
 
     #[test]
