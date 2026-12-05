@@ -66,7 +66,15 @@ impl Db {
             )
             .optional()?;
         match raw {
-            Some(raw) => Ok(serde_json::from_str(&raw).unwrap_or_else(|_| default_config())),
+            Some(raw) => {
+                // An older install's stored JSON lacks keys added since; fill them
+                // and persist so the read that follows is already complete.
+                let mut config: Value = serde_json::from_str(&raw).unwrap_or_else(|_| default_config());
+                migrate_config(&mut config);
+                drop(conn);
+                self.save_config(&config)?;
+                Ok(config)
+            }
             None => {
                 let config = default_config();
                 conn.execute(

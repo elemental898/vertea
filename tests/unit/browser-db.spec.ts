@@ -115,3 +115,25 @@ describe("browser persistence backend", () => {
     expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "   " })).toEqual([]);
   });
 });
+
+  it("fills keys an older stored config lacks", async () => {
+    const storage = new Map<string, string>();
+    globalThis.localStorage = {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => void storage.set(key, value),
+      removeItem: (key: string) => void storage.delete(key),
+      clear: () => storage.clear(),
+      key: () => null,
+      length: 0
+    } as Storage;
+    storage.set("vertea.browser", JSON.stringify({
+      config: { darkTheme: false, firstTimeOpen: false, language: "en", version: "3.1.0" },
+      lists: {}, customLists: [], categories: [], repeatingEvents: {}, eventDates: {}
+    }));
+
+    const loaded = await db.getConfig();
+    // Absent booleans must arrive as their documented default, never undefined.
+    expect(loaded.interfaceSounds).toBe(true);
+    expect(loaded.experimentalSearch).toBe(false);
+    expect(loaded.columns).toBe(5);
+  });

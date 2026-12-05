@@ -89,11 +89,14 @@ const browser = {
     const state = this.read();
     switch (command) {
       case "get_config": {
-        if (!state.config) {
-          state.config = defaultConfig();
+        // A blob written by an older build lacks keys added since; fill them so
+        // a missing flag never reads as "undefined" and silently disables a default.
+        const merged = { ...defaultConfig(), ...(state.config ?? {}) };
+        if (JSON.stringify(merged) !== JSON.stringify(state.config)) {
+          state.config = merged;
           this.write(state);
         }
-        return clone(state.config) as T;
+        return clone(merged) as T;
       }
       case "save_config":
         state.config = clone(args.config as Config);
