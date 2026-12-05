@@ -429,3 +429,78 @@ test("adding the same tag twice in different case keeps one chip", async ({ page
   await tagInput.press("Enter");
   await expect(page.locator("[data-tag-edit-chip]")).toHaveText(["Work"]);
 });
+
+test.describe("Filter by tag", () => {
+  test("filtering by a tag dims other tasks and clearing restores them", async ({ page }) => {
+    await addTask(page, "tagged work");
+    await addTask(page, "plain task");
+
+    const overlay = await hoverOverlay(page, "tagged work");
+    await overlay.locator("button").nth(1).click();
+    const tagInput = page.getByPlaceholder("Add tag");
+    await tagInput.fill("Work");
+    await tagInput.press("Enter");
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: "Filter by tag" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Work" }).click();
+    await page.keyboard.press("Escape");
+
+    const column = page.locator(`#list${DAY()}`);
+    // Both rows stay in the DOM: the drag engine counts them.
+    await expect(column.locator("[data-dragrow]")).toHaveCount(2);
+    await expect(column.locator("li", { hasText: "plain task" })).toHaveClass(/opacity-25/);
+    await expect(column.locator("li", { hasText: "tagged work" })).not.toHaveClass(/opacity-25/);
+
+    await page.getByRole("button", { name: "Clear filter" }).click();
+    await expect(column.locator("li", { hasText: "plain task" })).not.toHaveClass(/opacity-25/);
+  });
+
+  test("the filter bar survives hiding the calendar", async ({ page }) => {
+    await addTask(page, "only task");
+    const overlay = await hoverOverlay(page, "only task");
+    await overlay.locator("button").nth(1).click();
+    const tagInput = page.getByPlaceholder("Add tag");
+    await tagInput.fill("Work");
+    await tagInput.press("Enter");
+    await page.keyboard.press("Escape");
+
+    // Hide the calendar. Settings opens on its General tab, where "Calendar" is a
+    // plain labelled checkbox; both labels exist in en.json as "Settings"/"Calendar".
+    await page.getByTitle("Settings").click();
+    await page.getByText("Calendar", { exact: true }).click();
+    await page.keyboard.press("Escape");
+
+    await expect(page.getByRole("button", { name: "Filter by tag" })).toBeVisible();
+  });
+
+  test("drag still lands correctly while a filter is active", async ({ page }) => {
+    await addTask(page, "alpha");
+    await addTask(page, "beta");
+    await addTask(page, "gamma");
+    for (const text of ["alpha", "beta"]) {
+      const overlay = await hoverOverlay(page, text);
+      await overlay.locator("button").nth(1).click();
+      const tagInput = page.getByPlaceholder("Add tag");
+      await tagInput.fill("Work");
+      await tagInput.press("Enter");
+      await page.keyboard.press("Escape");
+    }
+
+    await page.getByRole("button", { name: "Filter by tag" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Work" }).click();
+    await page.keyboard.press("Escape");
+
+    const today = `#list${DAY()}`;
+    const tomorrow = `#list${DAY(1)}`;
+    // "gamma" is dimmed and pointer-inert; drag the first matching row instead.
+    const from = await centre(page, `${today} [data-dragrow] >> nth=0`);
+    const to = await centre(page, `${tomorrow} .new-todo-input`);
+    await pointerDrag(page, from, to);
+
+    await expect(page.locator(tomorrow).getByText("alpha", { exact: true })).toBeVisible();
+    // The dimmed row never moved, and the remaining row kept its index.
+    await expect(page.locator(today).getByText("beta", { exact: true })).toBeVisible();
+    await expect(page.locator(today).getByText("gamma", { exact: true })).toBeVisible();
+  });
+});

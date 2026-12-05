@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { PhCaretDown, PhCaretLeft, PhCaretRight, PhCaretUp, PhPlus } from "@phosphor-icons/vue";
 import SideBar from "./components/SideBar.vue";
 import TodoList from "./components/TodoList.vue";
+import TagFilterBar from "./components/TagFilterBar.vue";
 import SplashScreen from "./components/SplashScreen.vue";
 import ToastHost from "./components/ToastHost.vue";
 import ActiveTodo from "./components/ActiveTodo.vue";
@@ -212,6 +213,7 @@ async function newCustomList() {
       <SideBar @change-date="changeDate" />
 
       <main class="flex min-w-0 flex-1 flex-col pb-2">
+        <TagFilterBar />
         <!-- week calendar -->
         <section
           v-show="showCalendar"
