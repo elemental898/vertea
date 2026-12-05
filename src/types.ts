@@ -97,8 +97,16 @@ export interface Toast {
   onSubText?: () => void;
 }
 
+let taskId = 0;
+
+/** Monotonic id; positive means real task, negative is reserved for drag placeholders. */
+export function nextTaskId(): number {
+  return Date.now() * 1000 + (taskId++ % 1000);
+}
+
 export function newTask(listId: string, text = ""): Task {
   return {
+    id: nextTaskId(),
     text,
     checked: false,
     listId,

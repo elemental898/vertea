@@ -118,13 +118,60 @@ test("adds a subtask from the task details modal", async ({ page }) => {
   await expect(page.getByText("Kitchen", { exact: true })).toBeVisible();
 });
 
+/** Pointer-drag from one point to another with a hold, matching the engine. */
+async function pointerDrag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+  await page.mouse.move(from.x, from.y);
+  await page.waitForTimeout(120);
+  await page.mouse.down();
+  await page.waitForTimeout(260); // hold threshold lifts the item
+  // First move activates the lift; the rest drive the gap to the target.
+  await page.mouse.move(from.x + 16, from.y + 10);
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  await page.waitForTimeout(150);
+}
+
+async function centre(page: Page, selector: string) {
+  const box = await page.locator(selector).boundingBox();
+  if (!box) throw new Error(`missing ${selector}`);
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
 test("drags a task to another day", async ({ page }) => {
   await addTask(page, "Drag me");
-  const column = page.locator(`#list${DAY()}`);
-  const tomorrow = page.locator(`#list${DAY(1)}`);
-  await column.getByText("Drag me", { exact: true }).dragTo(tomorrow.locator(".new-todo-input"));
-  await expect(tomorrow.getByText("Drag me", { exact: true })).toBeVisible();
-  await expect(column.getByText("Drag me", { exact: true })).toHaveCount(0);
+  const today = `#list${DAY()}`;
+  const tomorrow = `#list${DAY(1)}`;
+  const from = await centre(page, `${today} [data-dragrow]`);
+  const to = await centre(page, `${tomorrow} .new-todo-input`);
+  await pointerDrag(page, from, to);
+  await expect(page.locator(tomorrow).getByText("Drag me", { exact: true })).toBeVisible();
+  await expect(page.locator(today).getByText("Drag me", { exact: true })).toHaveCount(0);
+});
+
+test("shows a live gap and target highlight while dragging, and Esc cancels", async ({ page }) => {
+  await addTask(page, "Alpha");
+  await addTask(page, "Beta");
+  const today = `#list${DAY()}`;
+  const tomorrow = `#list${DAY(1)}`;
+  const rows = page.locator(`${today} [data-dragrow]`);
+  const from = await centre(page, `${today} [data-dragrow] >> nth=0`);
+  const to = await centre(page, `${tomorrow} .new-todo-input`);
+
+  await page.mouse.move(from.x, from.y);
+  await page.waitForTimeout(120);
+  await page.mouse.down();
+  await page.waitForTimeout(220);
+  await page.mouse.move(from.x + 16, from.y + 10, { steps: 3 });
+  // Source collapses: the lifted row is gone, Beta remains.
+  await expect(rows).toHaveCount(1);
+  await page.mouse.move(to.x, to.y, { steps: 10 });
+  await expect(page.locator(tomorrow)).toHaveClass(/drag-target/);
+  await expect(page.locator(`${tomorrow} .drag-placeholder`)).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(`${tomorrow} .drag-placeholder`)).toHaveCount(0);
+  await expect(page.locator(today).getByText("Alpha", { exact: true })).toBeVisible();
+  await page.mouse.up();
 });
 
 test("picking a date in the sidebar keeps day ids valid", async ({ page }) => {
@@ -228,9 +275,39 @@ test("reorders custom lists by dragging their grip", async ({ page }) => {
     })
   );
   await page.reload();
-  const alpha = page.locator("#listc1");
-  const beta = page.locator("#listc2");
-  await alpha.getByText("Alpha", { exact: true }).hover();
-  await alpha.locator('[draggable="true"]').first().dragTo(beta);
+  const alphaGrip = "#listc1 .cursor-grab";
+  await page.locator("#listc1").getByText("Alpha", { exact: true }).hover();
+  const from = await centre(page, alphaGrip);
+  const to = await centre(page, "#listc2");
+  await pointerDrag(page, from, to);
   await expect(page.locator('main section[id^="listc"] h4')).toHaveText(["Beta", "Alpha"]);
+});
+
+test("reorders subtasks by dragging in the details modal", async ({ page }) => {
+  await addTask(page, "Task");
+  const overlay = await hoverOverlay(page, "Task");
+  await overlay.locator("button").nth(1).click();
+  const add = page.getByPlaceholder("Add Subtask");
+  for (const text of ["One", "Two", "Three"]) {
+    await add.fill(text);
+    await add.press("Enter");
+  }
+  const subs = page.locator("li[data-subrow]");
+  await expect(subs).toHaveText(["One", "Two", "Three"]);
+
+  const one = (await subs.nth(0).boundingBox())!;
+  const three = (await subs.nth(2).boundingBox())!;
+  await page.mouse.move(one.x + one.width / 2, one.y + one.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(one.x + one.width / 2, one.y + 20, { steps: 3 });
+  await page.mouse.move(three.x + three.width / 2, three.y + three.height - 4, { steps: 10 });
+  await page.waitForTimeout(120);
+  await page.mouse.up();
+  await page.waitForTimeout(250);
+  await expect(subs).toHaveText(["Two", "Three", "One"]);
+
+  // A plain press inside a row must not start a drag: the checkbox still toggles.
+  const first = subs.first();
+  await first.locator("input[type=checkbox]").check();
+  await expect(first.locator("input[type=checkbox]")).toBeChecked();
 });

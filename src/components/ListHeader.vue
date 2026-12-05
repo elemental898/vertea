@@ -11,6 +11,7 @@ import {
 import { PhCalendarPlus, PhCheckFat, PhCopy, PhDotsSixVertical, PhDotsThreeVertical, PhPlus, PhSortAscending, PhTrash, PhXCircle } from "@phosphor-icons/vue";
 import { config } from "../stores/config";
 import { checkAllItems, customLists, moveUndoneItems, renameCustomList, saveList, todoLists } from "../stores/todoLists";
+import { beginListDrag } from "../lib/dragSort";
 import { editingCustomListId, listToClear, listToRemove, pushToast } from "../stores/ui";
 import { addDays, longDate, todayId, weekdayName } from "../lib/date";
 import { refreshDayNotifications } from "../lib/notifications";
@@ -77,10 +78,11 @@ async function postpone() {
   refreshDayNotifications(props.id);
 }
 
-function startDrag(event: DragEvent) {
-  if (!props.custom || props.index === undefined || !event.dataTransfer) return;
-  event.dataTransfer.effectAllowed = "move";
-  event.dataTransfer.setData("custom-list", String(props.index));
+function startDrag(event: PointerEvent) {
+  if (!props.custom || props.index === undefined) return;
+  if (event.button !== 0) return;
+  event.preventDefault();
+  beginListDrag({ index: props.index, name: listName.value, x: event.clientX, y: event.clientY });
 }
 
 async function copyTasks() {
@@ -109,9 +111,8 @@ function removeList() {
       <template v-else>
         <div class="relative flex min-h-[25px] items-center justify-center">
           <span
-            class="absolute left-0 cursor-grab text-gray-400 opacity-0 transition-opacity group-hover:opacity-60"
-            draggable="true"
-            @dragstart="startDrag"
+            class="absolute left-0 cursor-grab touch-none text-gray-400 opacity-0 transition-opacity group-hover:opacity-60 active:cursor-grabbing"
+            @pointerdown="startDrag"
           >
             <PhDotsSixVertical :size="16" />
           </span>

@@ -106,3 +106,102 @@ button {
 .custom-list-move {
   transition: transform 0.22s cubic-bezier(0.2, 1, 0.1, 1);
 }
+
+/* ---- Live drag & drop ------------------------------------------------ */
+
+/* Shift siblings into their new slots; transform-only keeps this on the GPU. */
+.drag-row-move {
+  transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.15, 1);
+}
+
+/*
+ * The dragged entry leaves an empty ruled "free field" gap where it will land:
+ * a dashed field with one faint guide line through it, so it reads as a line
+ * of the list's ruled paper rather than a solid block.
+ */
+.drag-placeholder {
+  position: relative;
+}
+.drag-placeholder::after {
+  content: "";
+  position: absolute;
+  inset: 1px 0;
+  border-radius: 4px;
+  background:
+    linear-gradient(var(--color-border), var(--color-border)) center / 100% 1px no-repeat,
+    color-mix(in srgb, var(--color-accent) 7%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 30%, transparent);
+  outline: 1px dashed color-mix(in srgb, var(--color-accent) 45%, transparent);
+  outline-offset: -1px;
+  animation: drag-placeholder-in 0.16s ease-out;
+}
+.dark .drag-placeholder::after {
+  background:
+    linear-gradient(var(--color-border-dark), var(--color-border-dark)) center / 100% 1px no-repeat,
+    color-mix(in srgb, var(--color-accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 40%, transparent);
+  outline-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
+}
+@keyframes drag-placeholder-in {
+  from { opacity: 0; transform: scaleY(0.4); }
+  to { opacity: 1; transform: scaleY(1); }
+}
+
+/* The list under the held item pulses, whichever kind it is. */
+.drag-target {
+  background: color-mix(in srgb, var(--color-accent) 6%, transparent);
+  animation: drag-pulse 1.1s ease-in-out infinite;
+}
+.dark .drag-target {
+  background: color-mix(in srgb, var(--color-accent) 11%, transparent);
+}
+@keyframes drag-pulse {
+  0%, 100% { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 20%, transparent); }
+  50% { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 55%, transparent); }
+}
+
+/* The list being dragged out of fades, so the gap reads as the item's home. */
+.drag-source {
+  opacity: 0.45;
+  transition: opacity 0.18s ease-out;
+}
+
+/* Lift preview that follows the cursor. Pointer-events off: hit-testing is ours. */
+.drag-preview {
+  position: fixed;
+  z-index: 80;
+  pointer-events: none;
+  border-radius: 6px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  box-shadow: 0 10px 30px -6px rgb(0 0 0 / 0.28), 0 2px 8px rgb(0 0 0 / 0.12);
+  will-change: transform;
+  animation: drag-preview-in 0.12s ease-out;
+}
+@keyframes drag-preview-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.dark .drag-preview {
+  border-color: var(--color-border-dark);
+  background: var(--color-panel-dark);
+}
+
+/* Drop settle: the dropped row springs into its slot. */
+.drag-row-enter-active {
+  animation: drag-settle-in 0.26s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+@keyframes drag-settle-in {
+  from { opacity: 0.4; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* While dragging: stop text selection flicker and show the grabbing cursor. */
+body.drag-sorting,
+body.drag-sorting * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+body.drag-sorting .drag-preview * {
+  cursor: grabbing !important;
+}

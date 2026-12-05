@@ -6,6 +6,7 @@ import TodoList from "./components/TodoList.vue";
 import SplashScreen from "./components/SplashScreen.vue";
 import ToastHost from "./components/ToastHost.vue";
 import ActiveTodo from "./components/ActiveTodo.vue";
+import DragPreview from "./components/DragPreview.vue";
 import ConfirmModal from "./components/ConfirmModal.vue";
 import ImportingModal from "./components/ImportingModal.vue";
 import ConfigModal from "./views/ConfigModal.vue";
@@ -44,8 +45,6 @@ const mountedLists = ref(new Set<string>());
 const initialLoadDone = ref(false);
 const ready = ref(false);
 const splash = ref<InstanceType<typeof SplashScreen> | null>(null);
-const dragOverCustomIndex = ref<number | null>(null);
-const draggingCustomIndex = ref<number | null>(null);
 let dayTimer: ReturnType<typeof setTimeout> | null = null;
 let resizing = false;
 
@@ -204,24 +203,6 @@ async function newCustomList() {
   await saveCustomLists();
 }
 
-function onCustomDragStart(event: DragEvent, index: number) {
-  if (event.dataTransfer?.types.includes("custom-list")) draggingCustomIndex.value = index;
-}
-
-function onCustomDragEnd() {
-  draggingCustomIndex.value = null;
-  dragOverCustomIndex.value = null;
-}
-
-async function dropCustomList(event: DragEvent, targetIndex: number) {
-  const raw = event.dataTransfer?.getData("custom-list");
-  if (raw === undefined || raw === "") return;
-  const from = Number(raw);
-  if (!Number.isInteger(from) || from === targetIndex) return;
-  const [moved] = customLists.splice(from, 1);
-  customLists.splice(targetIndex, 0, moved);
-  await saveCustomLists();
-}
 </script>
 
 <template>
@@ -299,16 +280,7 @@ async function dropCustomList(event: DragEvent, targetIndex: number) {
                   :id="list.id"
                   :index="index"
                   custom
-                  :class="[
-                    draggingCustomIndex === index ? 'opacity-40' : '',
-                    dragOverCustomIndex === index && draggingCustomIndex !== index ? 'bg-black/[0.04] dark:bg-white/[0.07]' : ''
-                  ]"
                   @mounted="onListMounted"
-                  @dragstart="onCustomDragStart($event, index)"
-                  @dragend="onCustomDragEnd"
-                  @dragover.prevent="dragOverCustomIndex = index"
-                  @dragleave="dragOverCustomIndex = null"
-                  @drop="dragOverCustomIndex = null; dropCustomList($event, index)"
                 />
               </TransitionGroup>
               <button
@@ -339,6 +311,7 @@ async function dropCustomList(event: DragEvent, targetIndex: number) {
     </div>
 
     <ActiveTodo />
+    <DragPreview />
     <ToastHost />
     <ConfigModal />
     <AboutModal />
