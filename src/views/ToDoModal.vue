@@ -15,6 +15,8 @@ import TimePicker from "./toDoModal/TimePicker.vue";
 import ColorPicker from "./toDoModal/ColorPicker.vue";
 import RepeatingEventEditor from "./toDoModal/RepeatingEventEditor.vue";
 import DescriptionTextarea from "./toDoModal/DescriptionTextarea.vue";
+import TagEditor from "./toDoModal/TagEditor.vue";
+import PriorityPicker from "./toDoModal/PriorityPicker.vue";
 import type { SubTask, Task } from "../types";
 import { nextTaskId } from "../types";
 import { config } from "../stores/config";
@@ -232,6 +234,18 @@ function changeColor(color: string) {
   void updateTodo();
 }
 
+function changeTags(tags: string[]) {
+  if (!todo.value) return;
+  todo.value.tags = tags;
+  void updateTodo();
+}
+
+function changePriority(priority: number) {
+  if (!todo.value) return;
+  todo.value.priority = priority;
+  void updateTodo();
+}
+
 function changeRepeating(id: string | null) {
   if (!todo.value) return;
   todo.value.repeatingEvent = id;
@@ -445,6 +459,9 @@ const subtitle = computed(() => {
           />
         </li>
       </ul>
+
+      <TagEditor :tags="todo.tags" @change="changeTags" />
+      <PriorityPicker :priority="todo.priority" @change="changePriority" />
     </div>
   </BaseModal>
 

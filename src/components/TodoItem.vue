@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
 import { PhCheckCircle, PhCircle } from "@phosphor-icons/vue";
+import { PRIORITY_COLORS } from "../lib/tags";
 import type { Task } from "../types";
 import { activeTodo } from "../stores/ui";
 import { config } from "../stores/config";
@@ -157,6 +158,19 @@ const timeLabel = computed(() => formatTime(props.task.time, config.language));
             v-html="linkify(task.text)"
           />
         </span>
+        <span
+          v-if="task.priority > 0"
+          :data-priority="task.priority"
+          class="mt-1.5 ml-2 h-1.5 w-1.5 shrink-0 rounded-full"
+          :style="{ background: PRIORITY_COLORS[task.priority] }"
+          :title="$t(`tags.priority${task.priority}`)"
+        />
+        <span
+          v-for="tag in task.tags"
+          :key="tag"
+          data-tag-chip
+          class="pointer-events-none ml-1 shrink-0 rounded bg-black/5 px-1 text-[10px] leading-4 whitespace-nowrap opacity-70 dark:bg-white/10"
+        >{{ tag }}</span>
         <span v-if="timeLabel" class="ml-2 flex shrink-0 items-center gap-1 text-xs opacity-60">
           {{ timeLabel }}
           <span v-if="config.notificationIndicator && task.alarm" class="inline-block h-1.5 w-1.5 rounded-full bg-red-500" />

@@ -397,3 +397,35 @@ test("dropping between completed and active tasks keeps the chosen slot", async 
     .poll(() => rows.evaluateAll((nodes) => nodes.map((node) => node.textContent?.trim() ?? "")))
     .toEqual(["Done one", "Wanted", "Done two"]);
 });
+
+test("adds a tag and priority in the details modal and persists them", async ({ page }) => {
+  await addTask(page, "ship the release");
+  const overlay = await hoverOverlay(page, "ship the release");
+  await overlay.locator("button").nth(1).click(); // open details
+
+  const tagInput = page.getByPlaceholder("Add tag");
+  await tagInput.fill("#Work");
+  await tagInput.press("Enter");
+  await expect(page.locator("[data-tag-edit-chip]")).toHaveText(["Work"]);
+
+  await page.getByRole("radio", { name: "High priority" }).check();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await ready(page);
+
+  const row = page.locator(`#list${DAY()}`).locator("[data-dragrow]", { hasText: "ship the release" });
+  await expect(row.locator("[data-tag-chip]").filter({ hasText: "Work" })).toHaveCount(1);
+  await expect(row.locator("[data-priority]")).toHaveAttribute("data-priority", "3");
+});
+
+test("adding the same tag twice in different case keeps one chip", async ({ page }) => {
+  await addTask(page, "one task");
+  const overlay = await hoverOverlay(page, "one task");
+  await overlay.locator("button").nth(1).click();
+  const tagInput = page.getByPlaceholder("Add tag");
+  await tagInput.fill("Work");
+  await tagInput.press("Enter");
+  await tagInput.fill("WORK");
+  await tagInput.press("Enter");
+  await expect(page.locator("[data-tag-edit-chip]")).toHaveText(["Work"]);
+});
