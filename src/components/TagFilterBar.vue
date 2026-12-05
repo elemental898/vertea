@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, watch } from "vue";
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
@@ -14,6 +14,13 @@ import { todoLists } from "../stores/todoLists";
 
 const tags = computed(() => allTags(todoLists));
 const filtering = computed(() => activeTags.value.length > 0);
+
+/** A filter that outlives its tag would dim every row with no way to clear it. */
+watch(tags, (current) => {
+  const live = new Set(current.map((tag) => tag.toLowerCase()));
+  const next = activeTags.value.filter((tag) => live.has(tag.toLowerCase()));
+  if (next.length !== activeTags.value.length) activeTags.value = next;
+});
 
 function isSelected(tag: string): boolean {
   const needle = tag.toLowerCase();
@@ -35,7 +42,7 @@ function clear() {
 </script>
 
 <template>
-  <div v-if="tags.length" class="flex flex-wrap items-center gap-2 px-3 py-1.5">
+  <div v-if="tags.length || filtering" class="flex flex-wrap items-center gap-2 px-3 py-1.5">
     <DropdownMenuRoot>
       <DropdownMenuTrigger as-child>
         <button

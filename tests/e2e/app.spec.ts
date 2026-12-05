@@ -474,6 +474,30 @@ test.describe("Filter by tag", () => {
     await expect(page.getByRole("button", { name: "Filter by tag" })).toBeVisible();
   });
 
+  test("deleting the last tagged task still leaves a way to clear the filter", async ({ page }) => {
+    await addTask(page, "tagged work");
+    await addTask(page, "plain task");
+    const overlay = await hoverOverlay(page, "tagged work");
+    await overlay.locator("button").nth(1).click();
+    const tagInput = page.getByPlaceholder("Add tag");
+    await tagInput.fill("Work");
+    await tagInput.press("Enter");
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: "Filter by tag" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Work" }).click();
+    await page.keyboard.press("Escape");
+
+    // Remove the only task carrying the filtered tag. The filter must not outlive
+    // the tag into a state where no row is clickable and no clear button exists.
+    const tagged = await hoverOverlay(page, "tagged work");
+    await tagged.locator("button").nth(2).click();
+
+    const column = page.locator(`#list${DAY()}`);
+    await expect(column.locator("li", { hasText: "plain task" })).not.toHaveClass(/opacity-25/);
+    await expect(page.getByRole("button", { name: "Filter by tag" })).toBeHidden();
+  });
+
   test("drag still lands correctly while a filter is active", async ({ page }) => {
     await addTask(page, "alpha");
     await addTask(page, "beta");
@@ -493,15 +517,17 @@ test.describe("Filter by tag", () => {
 
     const today = `#list${DAY()}`;
     const tomorrow = `#list${DAY(1)}`;
-    // "gamma" is dimmed and pointer-inert; drag the first matching row instead.
     const from = await centre(page, `${today} [data-dragrow] >> nth=0`);
     const to = await centre(page, `${tomorrow} .new-todo-input`);
     await pointerDrag(page, from, to);
 
     await expect(page.locator(tomorrow).getByText("alpha", { exact: true })).toBeVisible();
-    // The dimmed row never moved, and the remaining row kept its index.
-    await expect(page.locator(today).getByText("beta", { exact: true })).toBeVisible();
-    await expect(page.locator(today).getByText("gamma", { exact: true })).toBeVisible();
+    // Compare task text only: the row also renders priority and tag chips.
+    await expect
+      .poll(() => page.locator(today).locator("[data-dragrow]").evaluateAll(
+        (nodes) => nodes.map((node) => node.querySelector("span.min-w-0")?.textContent?.trim() ?? "")
+      ))
+      .toEqual(["beta", "gamma"]);
   });
 });
 
