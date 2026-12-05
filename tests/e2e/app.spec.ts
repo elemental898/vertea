@@ -13,7 +13,7 @@ function config() {
     calendar: true,
     firstTimeOpen: false,
     language: "en",
-    version: "3.0.0",
+    version: "3.1.0",
     checkUpdates: false,
     columns: 5,
     customColumns: 5,

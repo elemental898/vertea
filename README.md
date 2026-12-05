@@ -12,11 +12,11 @@ Vertea is a free, open-source weekly planner focused on privacy. Schedule your t
 projects with to-do lists and a calendar. Cross-platform: Windows, macOS, and Linux.
 A browser build is available too.
 
-> **About this project.** Vertea is a community remaster of the excellent
-> [WeekToDo](https://github.com/manuelernestog/weektodo) by Manuel Ernesto — a personal side
-> project, refreshed and rebranded, built with the help of AI coding tools. All credit for the
-> original app belongs to its author; Vertea exists to keep evolving the app for everyone.
-> Licensed under the GPL, same as upstream.
+> **About this project.** Vertea is a remastered
+> [WeekToDo](https://github.com/manuelernestog/weektodo), the minimal weekly planner by Manuel
+> Ernesto. The same idea, rebuilt around better performance, better UX and more useful
+> features. All credit for the original app belongs to its author; Vertea is licensed under
+> the GPL, same as upstream.
 
 ![Vertea](public/icon.png)
 
@@ -173,10 +173,10 @@ directory. The web build keeps the same data model in `localStorage`. Use
 
 ## Credits
 
-- **[WeekToDo](https://github.com/manuelernestog/weektodo)** by Manuel Ernesto — the app this
+- **[WeekToDo](https://github.com/manuelernestog/weektodo)** by Manuel Ernesto, the app this
   project is built on. Visit [weektodo.me](https://weektodo.me) and support the original.
-- Vertea contributors — improvements, fixes, and this remaster.
+- Vertea contributors: improvements, fixes, and this remaster.
 
 ## License
 
-GPL-3.0 — see [LICENSE](LICENSE). Vertea is a fork of WeekToDo and inherits its GPL license.
+GPL-3.0, see [LICENSE](LICENSE). Vertea is a remaster of WeekToDo and inherits its GPL license.

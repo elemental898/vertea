@@ -4,7 +4,7 @@ import BaseModal from "../components/BaseModal.vue";
 import { modalOpen } from "../stores/ui";
 import { db } from "../lib/db";
 
-const version = ref("3.0.0");
+const version = ref("3.1.0");
 onMounted(async () => {
   version.value = await db.appVersion();
 });
@@ -22,6 +22,7 @@ onMounted(async () => {
         </a>
       </span>
       <a class="underline opacity-70" href="https://github.com/elemental898/vertea" target="_blank">{{ $t("about.site") }}</a>
+      <p class="max-w-[19rem] leading-relaxed opacity-70">{{ $t("about.desc") }}</p>
       <div class="my-2 h-px w-full bg-border dark:bg-border-dark" />
       <div class="flex flex-col items-center gap-1">
         <strong>Elemental</strong>

@@ -1,3 +1,11 @@
+## v3.1.0
+In development
+
+- New About dialog: description of the project and a credit line for WeekToDo
+- GitHub repository: issues enabled for everyone, refreshed topic tags and
+  issue templates (the old ones pointed at a label that never existed)
+- README: new About section, release badges, install table and release process
+
 ## v3.0.0
 Dec 5, 2026
 

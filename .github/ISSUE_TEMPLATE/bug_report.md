@@ -1,18 +1,27 @@
 ---
 name: Bug report
-about: Something isn't working
-labels: bug
+about: Something is not working
+title: ""
+labels: ["bug"]
+assignees: []
 ---
-**Describe the bug**
+
+**What happens**
 A clear description of the problem.
 
-**To reproduce**
-Steps: 1. ... 2. ...
+**Steps to reproduce**
+1.
+2.
+3.
+
+**Expected result**
+What should have happened instead.
 
 **Environment**
-- OS:
-- Vertea version:
-- Light/dark mode:
+- Vertea version (Settings → About):
+- OS and version:
+- Install method: `.deb` / `.rpm` / AppImage / macOS / Windows / web
+- Theme: light / dark
 
-**Screenshots / logs**
-If applicable.
+**Screenshots or logs**
+If applicable. Logs usually help more than screenshots for crashes.

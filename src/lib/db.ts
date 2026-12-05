@@ -28,7 +28,7 @@ function defaultConfig(): Config {
     calendar: true,
     firstTimeOpen: true,
     language: "en",
-    version: "3.0.0",
+    version: "3.1.0",
     checkUpdates: true,
     columns: 5,
     customColumns: 5,
@@ -157,7 +157,7 @@ const browser = {
         this.write({ config: null, lists: {}, customLists: [], repeatingEvents: {}, eventDates: {} });
         return undefined as T;
       case "get_app_version":
-        return "3.0.0" as T;
+        return "3.1.0" as T;
       default:
         throw new Error(`Unknown command: ${command}`);
     }

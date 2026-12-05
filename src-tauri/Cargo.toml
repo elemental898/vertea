@@ -1,6 +1,6 @@
 [package]
 name = "vertea"
-version = "3.0.0"
+version = "3.1.0"
 description = "Vertea - open source weekly planner focused on privacy"
 authors = ["Vertea contributors"]
 edition = "2021"
