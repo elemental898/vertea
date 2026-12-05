@@ -27,14 +27,23 @@ If you want to understand how WeekToDo works or want to debug an issue, you'll w
 
 ## Installing Prerequisites
 
-You'll need git, a recent version of [Node.JS](https://nodejs.org/en/) (v18+ recommended), npm or [Yarn](https://yarnpkg.com/) and [Electron](https://www.electronjs.org/).
+You'll need git, [Node.js](https://nodejs.org/en/) 20+, npm, the [Rust toolchain](https://www.rust-lang.org/tools/install) and the [Tauri system dependencies](https://tauri.app/start/prerequisites/) for your platform.
 
 ```
-git clone https://github.com/manuelernestog/weektodo
-cd weektodo
-yarn install
-yarn run serve // to run web version
-yarn run electron:serve // to run native version
+git clone https://github.com/elemental898/vertea
+cd vertea
+npm install
+npm run dev          # web version (Vite)
+npm run tauri:dev    # native desktop version
+npm run tauri:build  # production desktop bundle
+```
+
+Tests:
+
+```
+npm test             # Vitest unit tests
+npm run test:e2e     # Playwright end-to-end tests (npx playwright install chromium first)
+cd src-tauri && cargo test
 ```
 
 # Where to Contribute

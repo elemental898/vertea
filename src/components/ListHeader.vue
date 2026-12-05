@@ -1,0 +1,167 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref } from "vue";
+import {
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuPortal,
+  DropdownMenuRoot,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from "reka-ui";
+import { PhCheckFat, PhDotsThreeVertical, PhListPlus, PhProhibit, PhSortAscending, PhTrash, PhXCircle } from "@phosphor-icons/vue";
+import { config } from "../stores/config";
+import { checkAllItems, customLists, moveUndoneItems, renameCustomList, saveList, todoLists } from "../stores/todoLists";
+import { editingCustomListId, listToClear, listToRemove, pushToast } from "../stores/ui";
+import { addDays, longDate, todayId, weekdayName } from "../lib/date";
+import { refreshDayNotifications } from "../lib/notifications";
+import { reorderTasksList, todoListToString } from "../lib/tasks";
+import { useI18n } from "vue-i18n";
+
+const { t } = useI18n();
+
+const props = defineProps<{ id: string; custom?: boolean; index?: number }>();
+const editing = ref(false);
+const name = ref("");
+const nameInput = ref<HTMLInputElement | null>(null);
+
+const listName = computed(() => customLists.find((list) => list.id === props.id)?.name ?? "");
+const isToday = computed(() => props.id === todayId());
+const locale = computed(() => config.language.replace("_", "-"));
+const tasks = computed(() => todoLists[props.id] ?? []);
+const allChecked = computed(() => tasks.value.length > 0 && tasks.value.every((task) => task.checked));
+
+onMounted(() => {
+  if (props.custom && editingCustomListId.value === props.id) {
+    editingCustomListId.value = null;
+    void startRename();
+  }
+});
+
+async function startRename() {
+  if (!props.custom) return;
+  name.value = listName.value;
+  editing.value = true;
+  await nextTick();
+  nameInput.value?.focus();
+  nameInput.value?.select();
+}
+
+async function finishRename() {
+  editing.value = false;
+  if (props.custom && name.value !== listName.value) await renameCustomList(props.id, name.value);
+}
+
+function cancelRename() {
+  editing.value = false;
+}
+
+function newTask() {
+  document.getElementById(`list${props.id}`)?.querySelector<HTMLInputElement>(".new-todo-input")?.focus();
+}
+
+async function completeAll() {
+  checkAllItems(props.id);
+  await saveList(props.id);
+}
+
+async function sortItems() {
+  todoLists[props.id] = reorderTasksList(tasks.value);
+  await saveList(props.id);
+}
+
+async function postpone() {
+  const tomorrow = addDays(props.id, 1);
+  moveUndoneItems(props.id, tomorrow);
+  await saveList(props.id);
+  await saveList(tomorrow);
+  refreshDayNotifications(props.id);
+}
+
+async function copyTasks() {
+  await navigator.clipboard.writeText(todoListToString(tasks.value));
+  pushToast(t("donate.copy"));
+}
+
+function clearList() {
+  listToClear.value = props.id;
+}
+
+function removeList() {
+  if (props.custom && props.index !== undefined) listToRemove.value = { id: props.id, index: props.index, name: listName.value };
+}
+</script>
+
+<template>
+  <div class="group mb-5 mt-2 flex items-center px-2 text-center text-sm">
+    <div class="min-w-0 flex-1">
+      <template v-if="!custom">
+        <h4 class="m-0 min-h-[25px] truncate text-[21px] font-medium capitalize" :class="isToday ? 'underline' : ''">
+          {{ weekdayName(id, locale) }}
+        </h4>
+        <span class="text-xs text-gray-500">{{ longDate(id, locale) }}</span>
+      </template>
+      <template v-else>
+        <h4 v-show="!editing" class="m-0 min-h-[25px] truncate text-[21px] font-medium" @dblclick="startRename">
+          {{ listName }}
+        </h4>
+        <input
+          v-show="editing"
+          ref="nameInput"
+          v-model="name"
+          class="w-full rounded border border-black bg-transparent px-1 text-xl outline-none dark:border-white/60"
+          @blur="finishRename"
+          @keyup.enter="finishRename"
+          @keyup.esc="cancelRename"
+        />
+      </template>
+    </div>
+    <DropdownMenuRoot>
+      <DropdownMenuTrigger as-child>
+        <button type="button" :aria-label="$t('todoDetails.actions')" class="rounded p-1 text-gray-500 opacity-0 transition-opacity hover:bg-black/5 hover:text-black focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 dark:hover:bg-white/10 dark:hover:text-white">
+          <PhDotsThreeVertical :size="18" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuPortal>
+        <DropdownMenuContent
+          class="z-[60] min-w-44 rounded-md border border-border bg-white py-1 text-sm text-[#3c3c3c] shadow-lg outline-none dark:border-border-dark dark:bg-panel-dark dark:text-[#c9d1d9]"
+          :side-offset="4"
+        >
+          <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="newTask">
+            <PhListPlus /> {{ $t("ui.newTask") }}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            v-if="!allChecked"
+            class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10"
+            @select="completeAll"
+          >
+            <PhCheckFat /> {{ $t("ui.completeAll") }}
+          </DropdownMenuItem>
+          <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="sortItems">
+            <PhSortAscending /> {{ $t("ui.reorder") }}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            v-if="!custom && !allChecked"
+            class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10"
+            @select="postpone"
+          >
+            <PhProhibit /> {{ $t("ui.postpone") }}
+          </DropdownMenuItem>
+          <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="copyTasks">
+            <PhListPlus /> {{ $t("ui.copyTasks") }}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator class="my-1 h-px bg-border dark:bg-border-dark" />
+          <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="clearList">
+            <PhTrash /> {{ $t("ui.clearList") }}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            v-if="custom"
+            class="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-red-600 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10"
+            @select="removeList"
+          >
+            <PhXCircle /> {{ $t("ui.removeList") }}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenuPortal>
+    </DropdownMenuRoot>
+  </div>
+</template>

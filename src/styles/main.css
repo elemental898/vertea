@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-surface: #fcfcfc;
+  --color-surface-dark: #13171d;
+  --color-panel-dark: #21262d;
+  --color-border: #eaecef;
+  --color-border-dark: #30363d;
+  --color-accent: #724e9c;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  @apply bg-surface text-[#212529] dark:bg-surface-dark dark:text-[#c9d1d9];
+  font-family: var(--font-sans);
+  overflow: hidden;
+  user-select: none;
+}
+
+input,
+textarea {
+  user-select: text;
+}
+
+#app {
+  zoom: var(--app-zoom, 100%);
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #d3d6da;
+  border-radius: 5px;
+}
+
+.dark *::-webkit-scrollbar-thumb {
+  background: #333940;
+}
+
+button {
+  cursor: pointer;
+}
+
+@media print {
+  body {
+    overflow: visible;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+
+/* Empty-list guide lines: fill the remaining column height, one line every task row. */
+.fake-lines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 25px,
+    var(--color-border) 25px,
+    var(--color-border) 26px
+  );
+}
+
+.dark .fake-lines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 25px,
+    var(--color-border-dark) 25px,
+    var(--color-border-dark) 26px
+  );
+}

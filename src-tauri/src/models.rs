@@ -1,0 +1,107 @@
+use serde::{Deserialize, Serialize};
+
+fn default_color() -> String {
+    "none".into()
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SubTask {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<i64>,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub checked: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Task {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<i64>,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub checked: bool,
+    #[serde(default)]
+    pub list_id: String,
+    #[serde(default)]
+    pub desc: String,
+    #[serde(default)]
+    pub sub_task_list: Vec<SubTask>,
+    #[serde(default = "default_color")]
+    pub color: String,
+    #[serde(default)]
+    pub priority: i64,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub time: Option<String>,
+    #[serde(default)]
+    pub alarm: bool,
+    #[serde(default)]
+    pub repeating_event: Option<String>,
+}
+
+impl Default for Task {
+    fn default() -> Self {
+        Self {
+            id: None,
+            text: String::new(),
+            checked: false,
+            list_id: String::new(),
+            desc: String::new(),
+            sub_task_list: Vec::new(),
+            color: default_color(),
+            priority: 0,
+            tags: Vec::new(),
+            time: None,
+            alarm: false,
+            repeating_event: None,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RepeatingEvent {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default, rename = "start_date", alias = "startDate")]
+    pub start_date: Option<String>,
+    #[serde(rename = "repeating_rule", alias = "repeatingRule")]
+    pub repeating_rule: String,
+    #[serde(default, rename = "type")]
+    pub kind: Option<String>,
+    #[serde(
+        default,
+        rename = "ocurrencesType",
+        alias = "occurrencesType",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub occurrences_type: Option<String>,
+    #[serde(default, rename = "end_date", alias = "endDate", skip_serializing_if = "Option::is_none")]
+    pub end_date: Option<String>,
+    pub data: Task,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomList {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub position: i64,
+}
+
+/// Shape used by legacy `.wtdb` backups for custom lists.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct LegacyCustomList {
+    #[serde(default)]
+    pub list_id: String,
+    #[serde(default)]
+    pub list_name: String,
+}

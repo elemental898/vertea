@@ -1,3 +1,14 @@
+## v3.0.0
+Dec 5, 2026
+
+- Complete rewrite: Tauri 2 + Rust + SQLite backend, Vue 3 + TypeScript + Vite frontend
+- New UI foundation: Tailwind CSS, Reka UI, Phosphor Icons
+- Data now lives in a local SQLite database; legacy `.wtdb` backups still import and export
+- Native tray icon, close-to-tray, autostart, notifications and single-instance handling
+- Smaller bundles and faster builds; removed Electron and the Vue CLI/webpack toolchain
+- Added unit tests (Vitest, cargo) and end-to-end tests (Playwright)
+
+
 ## v2.2.0
 Feb 14, 2024
 
