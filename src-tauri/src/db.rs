@@ -246,6 +246,51 @@ impl Db {
         tx.commit()
     }
 
+    /// Rewrite every stored instance of a series in place.
+    ///
+    /// Covers days that are not loaded into the UI, and keeps per-instance
+    /// progress: a subtask already ticked on an instance stays ticked as long as
+    /// its position survives the edit.
+    pub fn sync_repeating_instances(&self, id: &str, template: &Task) -> rusqlite::Result<()> {
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+        let task_ids: Vec<i64> = {
+            let mut stmt = tx.prepare("SELECT id FROM tasks WHERE repeating_event = ?1")?;
+            let rows = stmt.query_map([id], |row| row.get(0))?;
+            rows.collect::<rusqlite::Result<Vec<i64>>>()?
+        };
+        for task_id in task_ids {
+            tx.execute(
+                "UPDATE tasks SET text = ?2, description = ?3, priority = ?4, category = ?5,
+                   time = ?6, alarm = ?7 WHERE id = ?1",
+                params![
+                    task_id,
+                    template.text,
+                    template.desc,
+                    template.priority,
+                    template.category,
+                    template.time,
+                    template.alarm,
+                ],
+            )?;
+            let previous: Vec<(bool,)> = {
+                let mut stmt =
+                    tx.prepare("SELECT checked FROM subtasks WHERE task_id = ?1 ORDER BY position, id")?;
+                let rows = stmt.query_map([task_id], |row| Ok((row.get(0)?,)))?;
+                rows.collect::<rusqlite::Result<Vec<_>>>()?
+            };
+            tx.execute("DELETE FROM subtasks WHERE task_id = ?1", [task_id])?;
+            for (position, sub) in template.sub_task_list.iter().enumerate() {
+                let checked = previous.get(position).map(|row| row.0).unwrap_or(false);
+                tx.execute(
+                    "INSERT INTO subtasks(task_id, position, text, checked) VALUES(?1, ?2, ?3, ?4)",
+                    params![task_id, position as i64, sub.text, checked],
+                )?;
+            }
+        }
+        tx.commit()
+    }
+
     // ---------------------------------------------------------- categories
 
     pub fn get_categories(&self) -> rusqlite::Result<Vec<Category>> {
@@ -770,6 +815,38 @@ mod tests {
             ],
             time: Some("16:20".into()),
             ..Task::default()
+        }
+    }
+
+    #[test]
+    fn syncing_a_series_rewrites_every_instance_and_keeps_subtask_progress() {
+        let db = Db::open_in_memory().unwrap();
+        // A past day and a day far outside what the UI ever loads.
+        db.save_list("20260101", &[sample_task("old", "20260101")]).unwrap();
+        db.save_list("20991231", &[sample_task("future", "20991231")]).unwrap();
+        for list in ["20260101", "20991231"] {
+            let conn = db.lock();
+            conn.execute(
+                "UPDATE tasks SET repeating_event = 'ev1' WHERE list_id = ?1",
+                [list],
+            )
+            .unwrap();
+        }
+
+        let mut template = sample_task("renamed", "");
+        template.priority = 3;
+        template.sub_task_list[1].text = "renamed sub".into();
+        db.sync_repeating_instances("ev1", &template).unwrap();
+
+        for list in ["20260101", "20991231"] {
+            let loaded = db.load_list(list).unwrap();
+            assert_eq!(loaded.len(), 1, "list {list}");
+            assert_eq!(loaded[0].text, "renamed", "list {list}");
+            assert_eq!(loaded[0].priority, 3, "list {list}");
+            // Position 0 keeps its pre-existing tick; position 1 was never ticked.
+            assert!(loaded[0].sub_task_list[0].checked, "list {list}");
+            assert!(!loaded[0].sub_task_list[1].checked, "list {list}");
+            assert_eq!(loaded[0].sub_task_list[1].text, "renamed sub", "list {list}");
         }
     }
 

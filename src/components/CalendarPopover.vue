@@ -22,12 +22,15 @@ import { PhCalendarBlank, PhCaretLeft, PhCaretRight } from "@phosphor-icons/vue"
 import { config } from "../stores/config";
 import { parseId, todayId } from "../lib/date";
 
+const props = defineProps<{ selected: string }>();
 const emit = defineEmits<{ changeDate: [id: string] }>();
 
 const locale = computed(() => config.language.replace("_", "-"));
 const weekStartsOn = computed(() => (config.weekStartOnMonday ? 1 : 0));
+/** The open calendar shows the day the app is on, not whatever today happens to be. */
 const value = computed(() => {
-  const date = parseId(todayId());
+  const id = /^\d{8}$/.test(props.selected) ? props.selected : todayId();
+  const date = parseId(id);
   return new CalendarDate(date.getFullYear(), date.getMonth() + 1, date.getDate());
 });
 

@@ -359,6 +359,7 @@ async function removeAllRepeating() {
           @repeating-event-selected="changeRepeating"
         />
         <CategoryPicker :category="todo.category" @change="changeCategory" />
+        <PriorityPicker :priority="todo.priority" @change="changePriority" />
         <DropdownMenuRoot>
           <DropdownMenuTrigger as-child>
             <button type="button" class="rounded p-2 hover:bg-black/5 dark:hover:bg-white/10">
@@ -456,8 +457,6 @@ async function removeAllRepeating() {
           />
         </li>
       </ul>
-
-      <PriorityPicker :priority="todo.priority" @change="changePriority" />
     </div>
   </BaseModal>
 

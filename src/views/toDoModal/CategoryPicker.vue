@@ -1,43 +1,24 @@
 <script setup lang="ts">
-import { nextTick, ref } from "vue";
-import { PhPlus } from "@phosphor-icons/vue";
-import { categories, categoryById, createCategory } from "../../stores/categories";
+import { ref } from "vue";
+import { categories } from "../../stores/categories";
+import CategoryDialog from "./CategoryDialog.vue";
 
 const props = defineProps<{ category: string | null }>();
 const emit = defineEmits<{ change: [category: string | null] }>();
 
-const adding = ref(false);
-const draft = ref("");
-const duplicate = ref(false);
-const draftInput = ref<HTMLInputElement | null>(null);
+const dialogOpen = ref(false);
 
 function pick(value: string) {
-  if (value !== "__new") {
-    emit("change", value === "" ? null : value);
+  if (value === "__new") {
+    dialogOpen.value = true;
     return;
   }
-  duplicate.value = false;
-  draft.value = "";
-  adding.value = true;
-  void nextTick(() => draftInput.value?.focus());
+  emit("change", value === "" ? null : value);
 }
 
-async function commit() {
-  const category = await createCategory(draft.value);
-  if (!category) {
-    // An empty or duplicate name stays in the input so the user can fix it.
-    duplicate.value = draft.value.trim().length > 0;
-    draftInput.value?.focus();
-    return;
-  }
-  adding.value = false;
-  duplicate.value = false;
-  emit("change", category.id);
-}
-
-function cancel() {
-  adding.value = false;
-  duplicate.value = false;
+/** A category built in the dialog is chosen straight away. */
+function created(id: string) {
+  emit("change", id);
 }
 </script>
 
@@ -55,19 +36,6 @@ function cancel() {
       </option>
       <option value="__new">{{ $t("categories.newCategory") }}</option>
     </select>
-    <input
-      v-if="adding"
-      ref="draftInput"
-      v-model="draft"
-      type="text"
-      maxlength="32"
-      :placeholder="$t('categories.newCategoryPlaceholder')"
-      class="w-32 rounded border border-border bg-transparent px-2 py-1 text-sm dark:border-border-dark"
-      :title="duplicate ? $t('categories.duplicateCategory') : ''"
-      @keyup.enter="commit"
-      @keyup.escape="cancel"
-      @blur="commit"
-    />
-    <PhPlus v-else :size="14" class="hidden" />
+    <CategoryDialog v-model:open="dialogOpen" :category="null" @created="created" />
   </span>
 </template>

@@ -79,29 +79,26 @@ export async function removeGeneratedInstances(listId: string): Promise<void> {
 }
 
 /**
- * Apply an edited template to a series and to every instance still ahead of it.
+ * Apply an edited template to a series and to every occurrence of it.
  *
- * Subtasks merge by position: each existing instance keeps its own `checked`
- * flags (task and per-subtask) so syncing tomorrow's row cannot silently undo
- * progress already made today. Past instances are left alone.
+ * The write goes through the data layer so days that are not loaded right now
+ * are covered too. Per-instance progress survives: a subtask already ticked on
+ * an occurrence stays ticked as long as its position survives the edit.
  */
 export async function applySeriesTemplate(id: string, template: Task): Promise<void> {
   const event = repeatingEvents[id];
   if (!event) return;
-  const today = new Date().toISOString().slice(0, 10).replaceAll("-", "");
   const clean: Task = JSON.parse(JSON.stringify(template));
   clean.listId = "";
   clean.category = template.category ?? null;
+  for (const sub of clean.subTaskList) sub.checked = false;
 
-  const merged = JSON.parse(JSON.stringify(clean));
-  for (const sub of merged.subTaskList) sub.checked = false;
-  await saveRepeatingEvent({ ...event, data: merged });
+  await saveRepeatingEvent({ ...event, data: clean });
+  await db.syncRepeatingInstances(id, clean);
 
-  const dates = Object.keys(todoLists).sort();
-  for (const date of dates) {
-    if (date < today) continue;
-    const list = todoLists[date];
-    for (const task of list) {
+  // Mirror the write into the lists already in memory so the UI updates now.
+  for (const date of Object.keys(todoLists)) {
+    for (const task of todoLists[date]) {
       if (task.repeatingEvent !== id) continue;
       task.text = clean.text;
       task.desc = clean.desc;
@@ -111,7 +108,6 @@ export async function applySeriesTemplate(id: string, template: Task): Promise<v
       task.alarm = clean.alarm;
       mergeSubtasks(task, clean);
     }
-    await saveList(date);
   }
 }
 

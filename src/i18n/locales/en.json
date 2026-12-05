@@ -184,7 +184,9 @@
     "searchPlaceholder": "Search tasks",
     "noResults": "No matching tasks",
     "searchHint": "Type at least two characters",
-    "edit": "Edit"
+    "edit": "Edit",
+    "save": "Save",
+    "create": "Create"
   },
   "todoDetails": {
     "taskTitle": "Task title",
@@ -250,6 +252,13 @@
     "emojiPlaceholder": "Emoji",
     "remove": "Remove category",
     "empty": "No categories yet. Add one to group tasks across all lists.",
-    "series": "Recurring series"
+    "series": "Recurring series",
+    "newCategoryTitle": "New category",
+    "editCategory": "Edit category",
+    "nameLabel": "Name",
+    "emojiLabel": "Emoji",
+    "colorLabel": "Colour",
+    "create": "Create",
+    "edit": "Edit"
   }
 }

@@ -96,6 +96,7 @@ pub fn run() {
             commands::get_categories,
             commands::get_custom_lists,
             commands::save_categories,
+            commands::sync_repeating_instances,
             commands::save_custom_lists,
             commands::load_repeating_events,
             commands::save_repeating_event,

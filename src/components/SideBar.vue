@@ -16,6 +16,7 @@ import { modalOpen } from "../stores/ui";
 import { todayId } from "../lib/date";
 import CalendarPopover from "./CalendarPopover.vue";
 
+const props = defineProps<{ selected: string }>();
 const emit = defineEmits<{ changeDate: [id: string] }>();
 
 const showCalendar = computed(() => config.calendar);
@@ -45,7 +46,7 @@ function print() {
       <PhHouse />
     </button>
 
-    <CalendarPopover v-if="showCalendar" @change-date="emit('changeDate', $event)" />
+    <CalendarPopover v-if="showCalendar" :selected="props.selected" @change-date="emit('changeDate', $event)" />
 
     <button
       v-if="showCalendar"

@@ -61,6 +61,11 @@ pub fn save_custom_lists(db: State<'_, Db>, lists: Vec<CustomList>) -> CmdResult
 }
 
 #[tauri::command]
+pub fn sync_repeating_instances(db: State<'_, Db>, id: String, template: Task) -> CmdResult<()> {
+    db.sync_repeating_instances(&id, &template).map_err(err)
+}
+
+#[tauri::command]
 pub fn get_categories(db: State<'_, Db>) -> CmdResult<Vec<Category>> {
     db.get_categories().map_err(err)
 }

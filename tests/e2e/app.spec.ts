@@ -399,14 +399,18 @@ test("dropping between completed and active tasks keeps the chosen slot", async 
 test("assigns a category in the details modal and shows its chip and colour", async ({ page }) => {
   await page.getByTitle("Settings").click();
   await page.getByRole("button", { name: "Categories" }).click();
+  await page.getByRole("button", { name: "Add category" }).click();
   await page.getByPlaceholder("Category name").fill("Work");
-  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Create" }).click();
+  // The dialog closes itself once the category is stored; Escape would race it.
+  await expect(page.getByPlaceholder("Category name")).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Categories" })).toHaveCount(0);
 
   await addTask(page, "ship the release");
   const overlay = await hoverOverlay(page, "ship the release");
   await overlay.locator("button").nth(1).click();
-  await page.getByRole("combobox", { name: "Category" }).selectOption({ label: "Work" });
+  await page.getByRole("combobox", { name: "Category" }).selectOption({ index: 1 });
   await page.getByRole("combobox", { name: "Priority" }).selectOption({ label: "High priority" });
   await page.keyboard.press("Escape");
   await page.reload();
@@ -424,8 +428,8 @@ test("a category created from the task dialog is added to the library", async ({
   await overlay.locator("button").nth(1).click();
 
   await page.getByRole("combobox", { name: "Category" }).selectOption("__new");
-  await page.getByPlaceholder("New category").fill("Errands");
-  await page.getByPlaceholder("New category").press("Enter");
+  await page.getByPlaceholder("Category name").fill("Errands");
+  await page.getByRole("button", { name: "Create" }).click();
   await page.keyboard.press("Escape");
 
   const row = page.locator(`#list${DAY()}`).locator("[data-dragrow]", { hasText: "one task" });
@@ -608,4 +612,53 @@ test("a series edit keeps a subtask already ticked on an existing instance", asy
     ["check mail", true],
     ["take notes", false]
   ]);
+});
+
+test("a series edit rewrites every stored occurrence, including unloaded days", async ({ page }) => {
+  // DAY(9) is outside the visible week, so its instance is never loaded in the UI.
+  const far = DAY(9);
+  const farInstance = { ...recurringTask("Daily standup"), id: 992, listId: far, repeatingEvent: "ev1" };
+  await page.evaluate((value) => localStorage.setItem("vertea.browser", value), JSON.stringify({
+    config: { ...config(), firstTimeOpen: false },
+    lists: { [far]: [farInstance] },
+    customLists: [],
+    categories: [{ id: "c1", name: "Work", color: "#06b6d4", emoji: "💼", position: 0 }],
+    repeatingEvents: { ev1: recurringEvent },
+    eventDates: { [far]: { ev1: true } }
+  }));
+  await page.reload();
+  await ready(page);
+
+  await page.getByTitle("Recurring tasks").click();
+  await page.getByRole("button", { name: "Edit Daily standup" }).click();
+  await page.locator("[data-todo-title]").dblclick();
+  const title = page.locator("[data-todo-title-input]");
+  await title.fill("Daily sync");
+  await title.press("Enter");
+  await page.keyboard.press("Escape");
+
+  const stored = await page.evaluate((day) => {
+    const raw = JSON.parse(localStorage.getItem("vertea.browser") as string);
+    return (raw.lists[day] as { text: string }[]).map((task) => task.text);
+  }, far as unknown as string);
+  expect(stored).toEqual(["Daily sync"]);
+});
+
+test("the calendar popover highlights the selected day, not today", async ({ page }) => {
+  // Pick a day that is definitely not today, through the day picker's own calendar.
+  const today = Number(DAY().slice(-2));
+  const target = today === 15 ? 16 : 15;
+  const targetId = `${DAY().slice(0, 6)}${String(target).padStart(2, "0")}`;
+
+  await page.getByTitle("Calendar").click();
+  await page.locator("[data-reka-calendar-cell-trigger]").filter({ hasText: new RegExp(`^${target}$`) }).first().click();
+  await expect(page.locator(`#list${targetId}`)).toBeVisible();
+
+  // Close and reopen: the filled cell must be the day the app moved to, and today
+  // must only carry its subtle ring, never the selected fill.
+  await page.keyboard.press("Escape");
+  await page.getByTitle("Calendar").click();
+  const selected = page.locator("[data-reka-calendar-cell-trigger][data-selected]");
+  await expect(selected).toHaveCount(1);
+  await expect(selected).toHaveAttribute("data-value", `${targetId.slice(0, 4)}-${targetId.slice(4, 6)}-${targetId.slice(6)}`);
 });

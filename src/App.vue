@@ -221,7 +221,7 @@ async function newCustomList() {
   <div id="app-container" class="flex h-full flex-col bg-white dark:bg-surface-dark">
     <SplashScreen ref="splash" />
     <div v-if="ready" class="flex min-h-0 flex-1">
-      <SideBar @change-date="changeDate" />
+      <SideBar :selected="selectedDate" @change-date="changeDate" />
 
       <main class="flex min-w-0 flex-1 flex-col pb-2">
         <CategoryFilterBar />

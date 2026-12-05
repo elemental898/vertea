@@ -146,6 +146,27 @@ const browser = {
         this.write(state);
         return undefined as T;
       }
+      case "sync_repeating_instances": {
+        const id = String(args.id ?? "");
+        const template = clone(args.template as Task);
+        for (const tasks of Object.values(state.lists)) {
+          for (const task of tasks) {
+            if (task.repeatingEvent !== id) continue;
+            task.text = template.text;
+            task.desc = template.desc;
+            task.priority = template.priority;
+            task.category = template.category;
+            task.time = template.time;
+            task.alarm = template.alarm;
+            task.subTaskList = template.subTaskList.map((sub, index) => ({
+              text: sub.text,
+              checked: task.subTaskList?.[index]?.checked ?? false
+            }));
+          }
+        }
+        this.write(state);
+        return undefined as T;
+      }
       case "load_repeating_events":
         return clone(state.repeatingEvents) as T;
       case "save_repeating_event": {
@@ -259,6 +280,7 @@ export const db = {
   saveCategories: (categories: Category[]) => call<void>("save_categories", { categories }),
   loadRepeatingEvents: () => call<Record<string, RepeatingEvent>>("load_repeating_events"),
   saveRepeatingEvent: (event: RepeatingEvent) => call<void>("save_repeating_event", { event }),
+  syncRepeatingInstances: (id: string, template: Task) => call<void>("sync_repeating_instances", { id, template }),
   deleteRepeatingEvent: (id: string) => call<void>("delete_repeating_event", { id }),
   loadEventDates: (date: string) => call<Record<string, boolean>>("load_event_dates", { date }),
   saveEventDates: (date: string, ids: Record<string, boolean>) => call<void>("save_event_dates", { date, ids }),
