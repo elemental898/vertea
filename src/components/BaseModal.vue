@@ -7,14 +7,18 @@ import {
   DialogRoot,
   DialogTitle
 } from "reka-ui";
+import { PhX } from "@phosphor-icons/vue";
 
-const props = defineProps<{
-  open: boolean;
-  title?: string;
-  fullscreen?: boolean;
-  width?: string;
-  closable?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    open: boolean;
+    title?: string;
+    fullscreen?: boolean;
+    width?: string;
+    closable?: boolean;
+  }>(),
+  { closable: true }
+);
 const emit = defineEmits<{ "update:open": [value: boolean] }>();
 </script>
 
@@ -30,7 +34,7 @@ const emit = defineEmits<{ "update:open": [value: boolean] }>();
         @pointer-down-outside="props.closable === false && $event.preventDefault()"
       >
         <header
-          v-if="title || $slots.header"
+          v-if="title || $slots.header || props.closable !== false"
           class="flex items-center justify-between gap-3 border-b border-border px-4 py-3 dark:border-border-dark"
         >
           <slot name="header">
@@ -39,9 +43,9 @@ const emit = defineEmits<{ "update:open": [value: boolean] }>();
           <DialogClose
             v-if="props.closable !== false"
             class="rounded p-1 text-xl leading-none text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
-            :aria-label="'Close'"
+            aria-label="Close"
           >
-            ✕
+            <PhX :size="18" />
           </DialogClose>
         </header>
         <div class="min-h-0 flex-1 overflow-auto">

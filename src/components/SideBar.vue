@@ -48,16 +48,16 @@ function print() {
 </script>
 
 <template>
-  <aside class="no-print flex h-full w-14 shrink-0 flex-col items-center gap-1 bg-[#fcfcfc] py-2 dark:bg-surface-dark">
-    <button type="button" class="mb-3" :title="$t('about.about')" @click="modalOpen.about = true">
-      <img src="/img/logo-color.png" alt="Vertea" class="h-10 w-10 dark:hidden" />
-      <img src="/img/logo-white.png" alt="Vertea" class="hidden h-10 w-10 dark:block" />
+  <aside class="no-print flex h-full w-[3.6rem] shrink-0 flex-col items-center gap-2 border-r border-border bg-[#fcfcfc] py-2 dark:border-border-dark dark:bg-[#161b22]">
+    <button type="button" class="mb-3.5" :title="$t('about.about')" @click="modalOpen.about = true">
+      <img src="/img/logo-color.png" alt="Vertea" class="h-[42px] w-[42px] dark:hidden" />
+      <img src="/img/logo-white.png" alt="Vertea" class="hidden h-[42px] w-[42px] dark:block" />
     </button>
 
     <button
       v-if="showCalendar"
       type="button"
-      class="rounded p-2 text-lg text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
+      class="rounded p-2.5 text-xl text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
       :title="$t('ui.today')"
       @click="emit('changeDate', todayId())"
     >
@@ -67,7 +67,7 @@ function print() {
     <div v-if="showCalendar" class="relative">
       <button
         type="button"
-        class="rounded p-2 text-lg text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
+        class="rounded p-2.5 text-xl text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
         :title="$t('ui.calendar')"
         @click="openDatePicker"
       >
@@ -86,7 +86,7 @@ function print() {
     <button
       v-if="showCalendar"
       type="button"
-      class="rounded p-2 text-lg text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
+      class="rounded p-2.5 text-xl text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
       :title="$t('ui.recurringTasks')"
       @click="modalOpen.recurring = true"
     >
@@ -96,7 +96,7 @@ function print() {
     <button
       v-if="showCustomList"
       type="button"
-      class="rounded p-2 text-lg text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
+      class="rounded p-2.5 text-xl text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
       :title="$t('ui.newCustomList')"
       @click="newCustomList"
     >
@@ -105,7 +105,7 @@ function print() {
     <button
       v-if="showCustomList"
       type="button"
-      class="rounded p-2 text-lg text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
+      class="rounded p-2.5 text-xl text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
       :title="$t('ui.reorderCustomLists')"
       @click="modalOpen.reorder = true"
     >
@@ -117,7 +117,7 @@ function print() {
     <div class="group relative">
       <button
         type="button"
-        class="rounded p-2 text-lg text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
+        class="rounded p-2.5 text-xl text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
       >
         <PhDotsThreeVertical />
       </button>
@@ -152,7 +152,7 @@ function print() {
 
     <button
       type="button"
-      class="rounded p-2 text-lg text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
+      class="rounded p-2.5 text-xl text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
       :title="$t('tips.tips')"
       @click="modalOpen.tips = true"
     >
@@ -160,7 +160,7 @@ function print() {
     </button>
     <button
       type="button"
-      class="rounded p-2 text-lg text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
+      class="rounded p-2.5 text-xl text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
       :title="$t('settings.settings')"
       @click="modalOpen.config = true"
     >

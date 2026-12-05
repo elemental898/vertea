@@ -56,7 +56,7 @@ function applyPrivacy() {
 </script>
 
 <template>
-  <BaseModal :open="modalOpen.welcome" width="35rem" :closable="false" @update:open="modalOpen.welcome = $event">
+  <BaseModal :open="modalOpen.welcome" width="35rem" @update:open="modalOpen.welcome = $event">
     <div class="px-6 py-4 text-sm">
       <div v-if="current === 0" class="flex flex-col gap-3">
         <div class="flex items-center gap-4">

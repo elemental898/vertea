@@ -61,3 +61,24 @@ button {
     display: none !important;
   }
 }
+
+/* Empty-list guide lines: fill the remaining column height, one line every task row. */
+.fake-lines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 25px,
+    var(--color-border) 25px,
+    var(--color-border) 26px
+  );
+}
+
+.dark .fake-lines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 25px,
+    var(--color-border-dark) 25px,
+    var(--color-border-dark) 26px
+  );
+}

@@ -193,7 +193,7 @@ async function removeList() {
 </script>
 
 <template>
-  <div id="app-container" class="flex h-full flex-col bg-surface dark:bg-surface-dark">
+  <div id="app-container" class="flex h-full flex-col bg-white dark:bg-surface-dark">
     <SplashScreen />
     <div class="flex min-h-0 flex-1">
       <SideBar @change-date="changeDate" />
@@ -209,7 +209,7 @@ async function removeList() {
             <button type="button" class="my-auto px-1 text-2xl text-gray-500 hover:rounded hover:bg-black/5 dark:hover:bg-white/10" @click="scrollWeek(-1)">
               <PhCaretLeft />
             </button>
-            <div ref="weekContainer" class="flex min-w-0 flex-1 overflow-x-hidden">
+            <div ref="weekContainer" class="flex min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
               <TodoList
                 v-for="date in dates"
                 :key="date"
@@ -259,7 +259,7 @@ async function removeList() {
             >
               <PhCaretLeft />
             </button>
-            <div ref="customContainer" class="flex min-w-0 flex-1 overflow-x-auto">
+            <div ref="customContainer" class="flex min-w-0 flex-1 overflow-x-auto overflow-y-hidden">
               <TodoList
                 v-for="(list, index) in customLists"
                 :key="list.id"

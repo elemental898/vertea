@@ -136,3 +136,30 @@ test("picking a date in the sidebar keeps day ids valid", async ({ page }) => {
   await expect(page.locator("#list20261208")).toBeVisible();
   await expect(page.locator('[id^="listNaN"]')).toHaveCount(0);
 });
+
+test("the week does not scroll when the lists fit", async ({ page }) => {
+  const week = page.locator("main div.overflow-y-auto").first();
+  const overflows = await week.evaluate((element) => element.scrollHeight > element.clientHeight + 1);
+  expect(overflows).toBe(false);
+});
+
+test("the list actions button appears on hover", async ({ page }) => {
+  const column = page.locator(`#list${DAY()}`);
+  const actions = column.getByRole("button", { name: "Actions" });
+  await expect(actions).toHaveCSS("opacity", "0");
+  await column.locator("h4").first().hover();
+  await expect(actions).toHaveCSS("opacity", "1");
+});
+
+test("dialogs close with the X button and Escape", async ({ page }) => {
+  await page.getByTitle("Settings").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByTitle("Settings").click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});

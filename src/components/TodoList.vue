@@ -93,7 +93,7 @@ async function dropItem(event: DragEvent, targetIndex: number | null) {
         </li>
       </ul>
       <div
-        class="flex flex-1 flex-col"
+        class="flex min-h-0 flex-1 flex-col"
         :class="dragHover ? 'bg-black/[0.03] dark:bg-white/[0.04]' : ''"
         @drop="dropItem($event, null)"
         @dragenter.self="dragHover = true"
@@ -111,9 +111,7 @@ async function dropItem(event: DragEvent, targetIndex: number | null) {
             @keyup.esc="cancel"
           />
         </div>
-        <div class="flex-1 opacity-40">
-          <div v-for="n in 12" :key="n" class="h-[26px] border-b border-border dark:border-border-dark" />
-        </div>
+        <div class="fake-lines min-h-0 flex-1" />
       </div>
     </template>
   </section>

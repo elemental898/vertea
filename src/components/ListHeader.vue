@@ -92,7 +92,7 @@ function removeList() {
 </script>
 
 <template>
-  <div class="mb-5 mt-2 flex items-center px-2 text-center text-sm">
+  <div class="group mb-5 mt-2 flex items-center px-2 text-center text-sm">
     <div class="min-w-0 flex-1">
       <template v-if="!custom">
         <h4 class="m-0 min-h-[25px] truncate text-[21px] font-medium capitalize" :class="isToday ? 'underline' : ''">
@@ -117,7 +117,7 @@ function removeList() {
     </div>
     <DropdownMenuRoot>
       <DropdownMenuTrigger as-child>
-        <button type="button" class="rounded p-1 text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white">
+        <button type="button" :aria-label="$t('todoDetails.actions')" class="rounded p-1 text-gray-500 opacity-0 transition-opacity hover:bg-black/5 hover:text-black focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 dark:hover:bg-white/10 dark:hover:text-white">
           <PhDotsThreeVertical :size="18" />
         </button>
       </DropdownMenuTrigger>
