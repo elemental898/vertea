@@ -8,7 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "reka-ui";
-import { PhBell, PhBellSlash, PhClipboard, PhCopy, PhDotsThreeVertical, PhPlusSquare, PhTrash, PhX } from "@phosphor-icons/vue";
+import { PhBell, PhBellSlash, PhClipboard, PhCopy, PhDotsThreeVertical, PhPlusSquare, PhTrash } from "@phosphor-icons/vue";
 import BaseModal from "../components/BaseModal.vue";
 import ConfirmModal from "../components/ConfirmModal.vue";
 import TimePicker from "./toDoModal/TimePicker.vue";
@@ -298,15 +298,6 @@ async function removeAllRepeating() {
   removeRepeatingOpen.value = false;
   modalOpen.todo = false;
 }
-
-function close() {
-  modalOpen.todo = false;
-}
-
-const subtitle = computed(() => {
-  if (!todo.value) return "";
-  return isDayList(todo.value.listId) ? dateToInputValue(todo.value.listId) : (customLists.find((l: { id: string; name: string }) => l.id === todo.value?.listId)?.name ?? "");
-});
 </script>
 
 <template>
@@ -331,15 +322,6 @@ const subtitle = computed(() => {
           class="min-w-0 rounded border border-transparent bg-transparent px-1 py-1 hover:border-border dark:hover:border-border-dark"
         >
           <option v-for="custom in customLists" :key="custom.id" :value="custom.id">{{ custom.name || custom.id }}</option>
-        </select>
-        <select
-          v-if="config.calendar && config.customList"
-          :value="showingCalendar ? 'calendar' : 'custom'"
-          class="rounded border border-border bg-transparent px-1 py-1 text-xs dark:border-border-dark"
-          @change="(event) => moveTo((event.target as HTMLSelectElement).value === 'calendar' ? dateValue : pickedCustom || customLists[0]?.id)"
-        >
-          <option value="calendar">{{ $t("settings.calendar") }}</option>
-          <option value="custom">{{ $t("settings.customLists") }}</option>
         </select>
       </div>
       <div class="flex items-center gap-1">
@@ -392,9 +374,6 @@ const subtitle = computed(() => {
             </DropdownMenuContent>
           </DropdownMenuPortal>
         </DropdownMenuRoot>
-        <button type="button" class="rounded p-2 text-xl hover:bg-black/5 dark:hover:bg-white/10" @click="close">
-          <PhX />
-        </button>
       </div>
     </template>
 

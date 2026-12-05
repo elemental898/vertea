@@ -407,7 +407,8 @@ test("adds a tag and priority in the details modal and persists them", async ({ 
   await tagInput.press("Enter");
   await expect(page.locator("[data-tag-edit-chip]")).toHaveText(["Work"]);
 
-  await page.getByRole("radio", { name: "High priority" }).check();
+
+  await page.getByRole("combobox").selectOption({ label: "High priority" });
   await page.keyboard.press("Escape");
   await page.reload();
   await ready(page);
