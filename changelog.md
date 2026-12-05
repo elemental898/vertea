@@ -1,6 +1,7 @@
 ## v3.1.0
 In development
 
+- Tags and filters: tag any task, click a tag to narrow the whole planner across every list, and sort by priority
 - New About dialog: description of the project and a credit line for WeekToDo
 - GitHub repository: issues enabled for everyone, refreshed topic tags and
   issue templates (the old ones pointed at a label that never existed)
@@ -26,8 +27,8 @@ binary with a 7.7 MB Linux installer, down from 260 MB and 80 MB.
 
 - Week calendar with a date-picker popover, sidebar and custom to-do lists
 - Drag and drop for tasks, subtasks and lists, with live landing gaps
-- Task details: markdown descriptions, subtasks, colors, time and alarm,
-  recurring rules, tags and priorities
+- Task details: markdown descriptions, subtasks, colors, time and alarm, and
+  recurring rules
 - Recurring events (daily, weekly, monthly, yearly, custom weekdays) generated
   into the day lists
 - Welcome wizard, tips, about, donate, settings and a print stylesheet
