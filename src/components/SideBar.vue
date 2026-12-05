@@ -15,11 +15,11 @@ import {
 import { config } from "../stores/config";
 import { addCustomList, customLists, saveCustomLists } from "../stores/todoLists";
 import { editingCustomListId, modalOpen } from "../stores/ui";
-import { todayId } from "../lib/date";
+import { dateToInputValue, inputValueToId, todayId } from "../lib/date";
 
 const emit = defineEmits<{ changeDate: [id: string] }>();
 const datePicker = ref<HTMLInputElement | null>(null);
-const picked = ref(todayId());
+const picked = ref(dateToInputValue(todayId()));
 
 const showCalendar = computed(() => config.calendar);
 const showCustomList = computed(() => config.customList);
@@ -31,8 +31,8 @@ async function openDatePicker() {
 }
 
 function onDatePicked() {
-  if (picked.value) emit("changeDate", picked.value);
-  picked.value = todayId();
+  if (picked.value) emit("changeDate", inputValueToId(picked.value));
+  picked.value = dateToInputValue(todayId());
 }
 
 async function newCustomList() {

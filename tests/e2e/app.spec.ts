@@ -126,3 +126,13 @@ test("drags a task to another day", async ({ page }) => {
   await expect(tomorrow.getByText("Drag me", { exact: true })).toBeVisible();
   await expect(column.getByText("Drag me", { exact: true })).toHaveCount(0);
 });
+
+test("picking a date in the sidebar keeps day ids valid", async ({ page }) => {
+  const picker = page.locator('aside input[type="date"]');
+  await picker.evaluate((element: HTMLInputElement) => {
+    element.value = "2026-12-08";
+    element.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(page.locator("#list20261208")).toBeVisible();
+  await expect(page.locator('[id^="listNaN"]')).toHaveCount(0);
+});

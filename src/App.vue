@@ -45,7 +45,7 @@ let dayTimer: ReturnType<typeof setTimeout> | null = null;
 let resizing = false;
 
 const dates = computed(() => {
-  const selected = selectedDate.value;
+  const selected = /^\d{8}$/.test(selectedDate.value) ? selectedDate.value : todayId();
   const list = [addDays(selected, -1), selected];
   for (let i = 1; i < config.columns; i++) list.push(addDays(selected, i));
   if (config.startCalendarYesterday) list.unshift(addDays(selected, -2));
@@ -173,6 +173,7 @@ function setDivider(positionValue: number) {
 }
 
 function changeDate(id: string) {
+  if (!/^\d{8}$/.test(id)) return;
   selectedDate.value = id;
 }
 
