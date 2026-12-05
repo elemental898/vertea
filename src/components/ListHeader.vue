@@ -107,11 +107,15 @@ function removeList() {
         <span class="text-xs text-gray-500">{{ longDate(id, locale) }}</span>
       </template>
       <template v-else>
-        <div class="flex items-center gap-1">
-          <span class="cursor-grab text-gray-400 opacity-0 transition-opacity group-hover:opacity-60" draggable="true" @dragstart="startDrag">
+        <div class="relative flex min-h-[25px] items-center justify-center">
+          <span
+            class="absolute left-0 cursor-grab text-gray-400 opacity-0 transition-opacity group-hover:opacity-60"
+            draggable="true"
+            @dragstart="startDrag"
+          >
             <PhDotsSixVertical :size="16" />
           </span>
-          <h4 v-show="!editing" class="m-0 min-h-[25px] min-w-0 truncate text-[21px] font-medium" @dblclick="startRename">
+          <h4 v-show="!editing" class="m-0 min-w-0 max-w-full truncate text-center text-[21px] font-medium" @dblclick="startRename">
             {{ listName }}
           </h4>
         </div>
@@ -119,7 +123,7 @@ function removeList() {
           v-show="editing"
           ref="nameInput"
           v-model="name"
-          class="w-full rounded border border-black bg-transparent px-1 text-xl outline-none dark:border-white/60"
+          class="w-full rounded border border-black bg-transparent px-1 text-center text-xl outline-none dark:border-white/60"
           @blur="finishRename"
           @keyup.enter="finishRename"
           @keyup.esc="cancelRename"

@@ -23,6 +23,7 @@ const emit = defineEmits<{ mounted: [id: string] }>();
 const newText = ref("");
 const loading = ref(true);
 const dragHover = ref(false);
+const dragOverIndex = ref<number | null>(null);
 const input = ref<HTMLInputElement | null>(null);
 
 const tasks = computed(() => todoLists[props.id] ?? []);
@@ -84,9 +85,11 @@ async function dropItem(event: DragEvent, targetIndex: number | null) {
         <li v-for="(task, taskIndex) in tasks" :key="taskIndex">
           <div
             class="border-t border-transparent transition-colors"
-            @drop="dropItem($event, taskIndex)"
+            :class="dragOverIndex === taskIndex ? 'bg-black/[0.06] dark:bg-white/[0.10]' : ''"
+            @drop="dragOverIndex = null; dropItem($event, taskIndex)"
             @dragover.prevent
-            @dragenter.prevent
+            @dragenter.prevent="dragOverIndex = taskIndex"
+            @dragleave="dragOverIndex = null"
           >
             <TodoItem :task="task" :index="taskIndex" :list-id="id" />
           </div>
@@ -94,8 +97,8 @@ async function dropItem(event: DragEvent, targetIndex: number | null) {
       </ul>
       <div
         class="flex min-h-0 flex-1 flex-col"
-        :class="dragHover ? 'bg-black/[0.03] dark:bg-white/[0.04]' : ''"
-        @drop="dropItem($event, null)"
+        :class="dragHover ? 'bg-black/[0.05] dark:bg-white/[0.08]' : ''"
+        @drop="dragHover = false; dragOverIndex = null; dropItem($event, null)"
         @dragenter.self="dragHover = true"
         @dragleave.self="dragHover = false"
         @dragover.prevent

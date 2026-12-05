@@ -44,6 +44,8 @@ const mountedLists = ref(new Set<string>());
 const initialLoadDone = ref(false);
 const ready = ref(false);
 const splash = ref<InstanceType<typeof SplashScreen> | null>(null);
+const dragOverCustomIndex = ref<number | null>(null);
+const draggingCustomIndex = ref<number | null>(null);
 let dayTimer: ReturnType<typeof setTimeout> | null = null;
 let resizing = false;
 
@@ -202,6 +204,15 @@ async function newCustomList() {
   await saveCustomLists();
 }
 
+function onCustomDragStart(event: DragEvent, index: number) {
+  if (event.dataTransfer?.types.includes("custom-list")) draggingCustomIndex.value = index;
+}
+
+function onCustomDragEnd() {
+  draggingCustomIndex.value = null;
+  dragOverCustomIndex.value = null;
+}
+
 async function dropCustomList(event: DragEvent, targetIndex: number) {
   const raw = event.dataTransfer?.getData("custom-list");
   if (raw === undefined || raw === "") return;
@@ -288,28 +299,27 @@ async function dropCustomList(event: DragEvent, targetIndex: number) {
                   :id="list.id"
                   :index="index"
                   custom
+                  :class="[
+                    draggingCustomIndex === index ? 'opacity-40' : '',
+                    dragOverCustomIndex === index && draggingCustomIndex !== index ? 'bg-black/[0.04] dark:bg-white/[0.07]' : ''
+                  ]"
                   @mounted="onListMounted"
-                  @dragover.prevent
-                  @drop="dropCustomList($event, index)"
+                  @dragstart="onCustomDragStart($event, index)"
+                  @dragend="onCustomDragEnd"
+                  @dragover.prevent="dragOverCustomIndex = index"
+                  @dragleave="dragOverCustomIndex = null"
+                  @drop="dragOverCustomIndex = null; dropCustomList($event, index)"
                 />
               </TransitionGroup>
               <button
                 type="button"
-                class="my-2 ml-1 flex w-10 shrink-0 items-center justify-center rounded-lg border border-dashed border-border text-gray-400 opacity-0 transition-opacity hover:border-accent hover:text-accent focus-visible:opacity-100 group-hover/custom:opacity-100 dark:border-border-dark"
+                class="my-2 ml-1 flex w-10 shrink-0 items-center justify-center rounded-lg text-gray-400 opacity-0 transition-all duration-200 hover:bg-black/5 hover:text-gray-700 focus-visible:opacity-100 group-hover/custom:opacity-100 dark:hover:bg-white/10 dark:hover:text-white"
                 :title="$t('ui.newCustomList')"
                 @click="newCustomList"
               >
                 <PhPlus :size="18" />
               </button>
             </div>
-            <button
-              type="button"
-              class="my-auto px-1 text-2xl text-gray-500 hover:rounded hover:bg-black/5 dark:hover:bg-white/10"
-              :title="$t('ui.newCustomList')"
-              @click="newCustomList"
-            >
-              <PhPlus />
-            </button>
             <button
               type="button"
               class="my-auto px-1 text-2xl text-gray-500 hover:rounded hover:bg-black/5 dark:hover:bg-white/10"

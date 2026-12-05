@@ -40,7 +40,7 @@ function onPick(date: unknown) {
 const cell =
   "flex h-8 w-8 items-center justify-center rounded-md text-sm outline-none transition-colors " +
   "hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-accent dark:hover:bg-white/10 " +
-  "data-[today]:font-semibold data-[today]:text-accent " +
+  "data-[today]:font-semibold data-[today]:ring-1 data-[today]:ring-accent/40 " +
   "data-[selected]:bg-accent data-[selected]:text-white data-[selected]:hover:bg-accent " +
   "data-[outside-view]:opacity-35 data-[disabled]:opacity-30";
 </script>

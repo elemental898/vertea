@@ -11,6 +11,7 @@ import { linkify } from "../lib/markdown";
 
 const props = defineProps<{ task: Task; index: number; listId: string }>();
 const editing = ref(false);
+const dragging = ref(false);
 const text = ref(props.task.text);
 const input = ref<HTMLInputElement | null>(null);
 const container = ref<HTMLElement | null>(null);
@@ -71,6 +72,7 @@ function startDrag(event: DragEvent) {
   event.dataTransfer.setData("item", JSON.stringify(props.task));
   event.dataTransfer.setData("index", String(props.index));
   activeTodo.value = null;
+  dragging.value = true;
   document.getElementById("app-container")?.classList.add("dragging-item");
   if (!container.value) return;
   const rect = container.value.getBoundingClientRect();
@@ -83,6 +85,7 @@ function startDrag(event: DragEvent) {
 }
 
 function endDrag() {
+  dragging.value = false;
   document.getElementById("app-container")?.classList.remove("dragging-item");
 }
 
@@ -103,7 +106,8 @@ const timeLabel = computed(() => formatTime(props.task.time, config.language));
 <template>
   <div
     ref="container"
-    class="border-b border-border dark:border-border-dark"
+    class="border-b border-border transition-colors hover:bg-black/[0.03] dark:border-border-dark dark:hover:bg-white/[0.04]"
+    :class="dragging ? 'opacity-0' : ''"
     draggable="true"
     @mouseenter="showActive"
     @mouseleave="hideActive"
