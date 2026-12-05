@@ -35,7 +35,7 @@ A browser build is available too.
 - Recurring tasks
 - Notifications and reminders
 - Import/export of legacy `.wtdb` backups
-- Tags with one-click filtering across every list
+- Categories with a colour and an emoji
 - Task priorities
 
 ## Install
@@ -125,7 +125,8 @@ grab an issue, fix a bug, improve a feature, or translate the app into your lang
 - **Translations:** base file is [`src/i18n/locales/en.json`](src/i18n/locales/en.json) —
   copy it, translate, and PR the new file named with your
   [language code](https://gist.github.com/Josantonius/b455e315bc7f790d14b136d61d9ae469)
-- **Sponsoring:** Vertea has no sponsorship programme. Stars, bug reports and translations are the most useful support right now.
+- **Supporting:** [Ko-fi](https://ko-fi.com/elemental898) covers the coffee. Stars, bug reports and
+  translations are just as useful — this is a one-person project.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) for more details.
 

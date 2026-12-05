@@ -330,6 +330,14 @@ impl Db {
             if !keep.contains(&id) {
                 // Detach the tasks wearing it instead of leaving dangling ids.
                 tx.execute("UPDATE tasks SET category = NULL WHERE category = ?1", [&id])?;
+                // Series templates carry a category too; left alone, the next
+                // series edit would hand the deleted id back to its instances.
+                tx.execute(
+                    "UPDATE repeating_events
+                     SET data = json_set(data, '$.category', NULL)
+                     WHERE json_extract(data, '$.category') = ?1",
+                    [&id],
+                )?;
                 tx.execute("DELETE FROM categories WHERE id = ?1", [&id])?;
             }
         }
@@ -734,7 +742,9 @@ pub fn default_config() -> Value {
         "fullscreenToDoModal": false,
         "weekStartOnMonday": true,
         "lastDayOpened": today,
-        "reportErrors": false
+        "reportErrors": false,
+        "experimentalSearch": false,
+        "interfaceSounds": true
     })
 }
 
@@ -790,6 +800,8 @@ pub fn migrate_config(config: &mut Value) {
         fill(object, "weekStartOnMonday", json!(true));
     }
     fill(object, "lastDayOpened", json!(today_dash));
+    fill(object, "experimentalSearch", json!(false));
+    fill(object, "interfaceSounds", json!(true));
 }
 
 #[cfg(test)]
@@ -1063,6 +1075,9 @@ mod tests {
         assert_eq!(config["columns"], json!(7));
         assert!(config.get("lastDayOpened").is_some());
         assert!(config.get("moveCompletedSubTaskToBottom").is_some());
+        // New opt-ins must arrive off/on without touching an existing key.
+        assert_eq!(config["experimentalSearch"], json!(false));
+        assert_eq!(config["interfaceSounds"], json!(true));
     }
 
     #[test]

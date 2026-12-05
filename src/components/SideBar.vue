@@ -60,6 +60,7 @@ function print() {
 
 
     <button
+      v-if="config.experimentalSearch"
       type="button"
       class="rounded p-3 text-2xl text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
       :title="$t('ui.search')"

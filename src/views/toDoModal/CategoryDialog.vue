@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { PhCheck } from "@phosphor-icons/vue";
 import BaseModal from "../../components/BaseModal.vue";
+import EmojiPicker from "./EmojiPicker.vue";
 import { CATEGORY_COLORS, categories, createCategory, saveCategories, updateCategory } from "../../stores/categories";
 import type { Category } from "../../types";
 
@@ -78,16 +79,12 @@ async function save() {
         <span v-if="duplicate" class="mt-1 block text-xs text-red-600">{{ $t('categories.duplicateCategory') }}</span>
       </label>
 
-      <label class="block">
+      <div>
         <span class="text-xs font-medium text-gray-500">{{ $t('categories.emojiLabel') }}</span>
-        <input
-          v-model="emoji"
-          type="text"
-          maxlength="8"
-          :placeholder="$t('categories.emojiPlaceholder')"
-          class="mt-1 w-20 rounded border border-border bg-transparent px-2 py-1 text-center dark:border-border-dark"
-        />
-      </label>
+        <div class="mt-1">
+          <EmojiPicker :emoji="emoji" @change="emoji = $event" />
+        </div>
+      </div>
 
       <div>
         <span class="text-xs font-medium text-gray-500">{{ $t('categories.colorLabel') }}</span>

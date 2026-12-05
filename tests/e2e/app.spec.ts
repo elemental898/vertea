@@ -436,101 +436,9 @@ test("a category created from the task dialog is added to the library", async ({
   await expect(row.locator("[data-category-chip]")).toHaveText("Errands");
 });
 
-test.describe("Filter by category", () => {
-  test("filters by one category, dims the rest, and survives its tasks leaving", async ({ page }) => {
-    await page.evaluate((value) => localStorage.setItem("vertea.browser", value), JSON.stringify({
-      config: { ...config(), firstTimeOpen: false },
-      lists: { [DAY()]: [
-        { ...recurringTask("work task"), repeatingEvent: null, category: "c1" },
-        { ...recurringTask("other task"), repeatingEvent: null, category: null }
-      ]},
-      customLists: [],
-      categories: [{ id: "c1", name: "Work", color: "#06b6d4", emoji: "💼", position: 0 }],
-      repeatingEvents: {}, eventDates: {}
-    }));
-    await page.reload();
-    await ready(page);
-
-    await page.getByRole("button", { name: "Filter by category" }).click();
-    await page.getByRole("menuitemradio", { name: /Work/ }).click();
-    await page.keyboard.press("Escape");
-
-    const column = page.locator(`#list${DAY()}`);
-    // Both rows stay in the DOM: the drag engine counts them.
-    await expect(column.locator("[data-dragrow]")).toHaveCount(2);
-    await expect(column.locator("li", { hasText: "other task" })).toHaveClass(/opacity-25/);
-    await expect(column.locator("li", { hasText: "work task" })).not.toHaveClass(/opacity-25/);
-
-    // Delete the only matching task: the bar must outlive its category's tasks.
-    const overlay = await hoverOverlay(page, "work task");
-    await overlay.locator("button").last().click();
-    await expect(page.getByRole("button", { name: "Clear filter" })).toBeVisible();
-
-    await page.getByRole("button", { name: "Clear filter" }).click();
-    await expect(column.locator("li", { hasText: "other task" })).not.toHaveClass(/opacity-25/);
-  });
-
-  test("the filter bar survives hiding the calendar", async ({ page }) => {
-    await page.evaluate((value) => localStorage.setItem("vertea.browser", value), JSON.stringify({
-      config: { ...config(), firstTimeOpen: false },
-      lists: { [DAY()]: [{ ...recurringTask("only task"), repeatingEvent: null, category: "c1" }] },
-      customLists: [],
-      categories: [{ id: "c1", name: "Work", color: "#06b6d4", emoji: "", position: 0 }],
-      repeatingEvents: {}, eventDates: {}
-    }));
-    await page.reload();
-    await ready(page);
-
-    await page.getByRole("button", { name: "Filter by category" }).click();
-    await page.getByRole("menuitemradio", { name: /Work/ }).click();
-    await page.keyboard.press("Escape");
-
-    // Settings opens on its General tab, where "Calendar" is a labelled checkbox.
-    await page.getByTitle("Settings").click();
-    await page.getByText("Calendar", { exact: true }).click();
-    await page.keyboard.press("Escape");
-
-    await expect(page.getByRole("button", { name: "Clear filter" })).toBeVisible();
-  });
-
-  test("drag still lands correctly while a filter is active", async ({ page }) => {
-    await page.evaluate((value) => localStorage.setItem("vertea.browser", value), JSON.stringify({
-      config: { ...config(), firstTimeOpen: false },
-      lists: { [DAY()]: ["alpha", "beta", "gamma"].map((text, index) => ({
-        ...recurringTask(text),
-        repeatingEvent: null,
-        category: index < 2 ? "c1" : null
-      })) },
-      customLists: [],
-      categories: [{ id: "c1", name: "Work", color: "#06b6d4", emoji: "", position: 0 }],
-      repeatingEvents: {}, eventDates: {}
-    }));
-    await page.reload();
-    await ready(page);
-
-    await page.getByRole("button", { name: "Filter by category" }).click();
-    await page.getByRole("menuitemradio", { name: /Work/ }).click();
-    await page.keyboard.press("Escape");
-
-    const today = `#list${DAY()}`;
-    const tomorrow = `#list${DAY(1)}`;
-    const from = await centre(page, `${today} [data-dragrow] >> nth=0`);
-    const to = await centre(page, `${tomorrow} .new-todo-input`);
-    await pointerDrag(page, from, to);
-
-    await expect(page.locator(tomorrow).getByText("alpha", { exact: true })).toBeVisible();
-    // Compare task text only: the row also renders priority and category chips.
-    await expect
-      .poll(() => page.locator(today).locator("[data-dragrow]").evaluateAll(
-        (nodes) => nodes.map((node) => node.querySelector("span.min-w-0")?.textContent?.trim() ?? "")
-      ))
-      .toEqual(["beta", "gamma"]);
-  });
-});
-
 test("searches by category name and opens the real task", async ({ page }) => {
   await page.evaluate((value) => localStorage.setItem("vertea.browser", value), JSON.stringify({
-    config: { ...config(), firstTimeOpen: false },
+    config: { ...config(), experimentalSearch: true },
     lists: { [DAY()]: [{ ...recurringTask("ship the release"), repeatingEvent: null, category: "c1" }] },
     customLists: [],
     categories: [{ id: "c1", name: "Work", color: "#06b6d4", emoji: "", position: 0 }],
@@ -661,4 +569,109 @@ test("the calendar popover highlights the selected day, not today", async ({ pag
   const selected = page.locator("[data-reka-calendar-cell-trigger][data-selected]");
   await expect(selected).toHaveCount(1);
   await expect(selected).toHaveAttribute("data-value", `${targetId.slice(0, 4)}-${targetId.slice(4, 6)}-${targetId.slice(6)}`);
+});
+
+test("the date control lives in the kebab menu, not the modal header", async ({ page }) => {
+  await addTask(page, "move me");
+  const overlay = await hoverOverlay(page, "move me");
+  await overlay.locator("button").nth(1).click();
+
+  const dialog = page.getByRole("dialog");
+  // The header no longer carries a bare date input; only the date dialog has one.
+  await expect(dialog.locator('header input[type="date"]')).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Task menu" }).click();
+  await page.getByRole("menuitem", { name: "Change date" }).click();
+  const target = DAY(2);
+  await page.locator('input[type="date"]').fill(`${target.slice(0, 4)}-${target.slice(4, 6)}-${target.slice(6)}`);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+
+  // The task followed the date to its new column.
+  await expect(page.locator(`#list${target}`).getByText("move me", { exact: true })).toBeVisible();
+  await expect(page.locator(`#list${DAY()}`).getByText("move me", { exact: true })).toHaveCount(0);
+});
+
+test("an emoji is chosen from the collection, never typed", async ({ page }) => {
+  await page.getByTitle("Settings").click();
+  await page.getByRole("button", { name: "Categories" }).click();
+  await page.getByRole("button", { name: "Add category" }).click();
+  await page.getByPlaceholder("Category name").fill("Work");
+
+  await page.getByTitle("Pick an emoji").click();
+  await page.getByRole("button", { name: "💼" }).click();
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(page.getByPlaceholder("Category name")).toHaveCount(0);
+
+  // Stored as a real emoji, and drawn in front of the name.
+  const stored = await page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem("vertea.browser") as string);
+    return (raw.categories as { name: string; emoji: string }[]).map((c) => [c.name, c.emoji]);
+  });
+  expect(stored).toEqual([["Work", "💼"]]);
+  await expect(page.getByText("💼 Work")).toBeVisible();
+});
+
+test("the support dialog links to Ko-fi", async ({ page }) => {
+  // The support entry lives in the sidebar's collapsed menu, which opens on hover.
+  await page.locator("aside .group").hover();
+  await page.getByRole("button", { name: "Support Us" }).click();
+  const link = page.getByRole("button", { name: /Ko-fi/ });
+  await expect(link).toBeVisible();
+
+  const popup = page.waitForEvent("popup");
+  await link.click();
+  expect((await popup).url()).toBe("https://ko-fi.com/elemental898");
+});
+
+test("a category can be renamed, recoloured and deleted without losing its tasks", async ({ page }) => {
+  await page.evaluate((value) => localStorage.setItem("vertea.browser", value), JSON.stringify({
+    config: { ...config(), firstTimeOpen: false },
+    lists: { [DAY()]: [{ id: 1, text: "keep me", checked: false, listId: DAY(), desc: "", subTaskList: [], priority: 0, category: "c1", time: null, alarm: false, repeatingEvent: null }] },
+    customLists: [],
+    categories: [{ id: "c1", name: "Work", color: "#06b6d4", emoji: "💼", position: 0 }],
+    repeatingEvents: {},
+    eventDates: {}
+  }));
+  await page.reload();
+  await ready(page);
+
+  await page.getByTitle("Settings").click();
+  await page.getByRole("button", { name: "Categories" }).click();
+
+  // Rename through the dialog, not an inline field.
+  await page.getByRole("button", { name: "Edit: Work" }).click();
+  await expect(page.getByPlaceholder("Category name")).toBeVisible();
+  await page.getByPlaceholder("Category name").fill("Job");
+  await page.getByRole("button", { name: "Save" }).click();
+  // The list row and the chip both render `emoji + name`; assert the settings row
+  // strictly and the chip separately.
+  await expect(page.getByRole("listitem").filter({ hasText: "💼 Job" })).toBeVisible();
+  await expect(page.locator(`#list${DAY()}`).locator("[data-category-chip]")).toHaveText("💼 Job");
+
+  // Deleting asks first, then leaves the task intact and unfiled.
+  await page.getByRole("button", { name: "Remove category: Job" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "💼 Job" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  const row = page.locator(`#list${DAY()}`).locator("[data-dragrow]", { hasText: "keep me" });
+  await expect(row).toBeVisible();
+  await expect(row.locator("[data-category-chip]")).toHaveCount(0);
+});
+
+test("search is off by default and turns on from the Experimental tab", async ({ page }) => {
+  // Default config: no search button, and Ctrl+K does nothing.
+  await expect(page.getByTitle("Search")).toHaveCount(0);
+  await page.keyboard.press("Control+k");
+  await expect(page.getByPlaceholder("Search tasks")).toHaveCount(0);
+
+  await page.getByTitle("Settings").click();
+  await page.getByRole("button", { name: "Experimental" }).click();
+  await page.getByText("Search (Ctrl+K)").click();
+  await page.keyboard.press("Escape");
+
+  await expect(page.getByTitle("Search")).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await expect(page.getByPlaceholder("Search tasks")).toBeVisible();
 });

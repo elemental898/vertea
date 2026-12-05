@@ -7,8 +7,7 @@ import { generateInstances, loadGeneratedByDate, removeGeneratedInstances } from
 import { newTask } from "../types";
 import { isBeforeToday } from "../lib/date";
 import { dragState, isPlaceholderTask } from "../lib/dragSort";
-import { matchesCategory } from "../lib/categories";
-import { activeCategory } from "../stores/ui";
+import { playCue } from "../lib/sfx";
 import TodoItem from "./TodoItem.vue";
 import ListHeader from "./ListHeader.vue";
 import { refreshDayNotifications } from "../lib/notifications";
@@ -40,6 +39,7 @@ async function add() {
   if (!newText.value.trim()) return;
   const task = newTask(props.id, newText.value.trim());
   addTodo(task);
+  playCue("add", config.interfaceSounds);
   newText.value = "";
   await saveList(props.id);
   refreshDayNotifications(props.id);
@@ -54,7 +54,6 @@ function keyOf(task: Task): string {
   return isPlaceholderTask(task) ? "placeholder" : String(task.id ?? task.text);
 }
 
-const dimmed = (task: Task) => !matchesCategory(task, activeCategory.value);
 </script>
 
 <template>
@@ -78,7 +77,7 @@ const dimmed = (task: Task) => !matchesCategory(task, activeCategory.value);
         <ListHeader :id="id" :custom="custom" :index="index" />
         <div class="flex min-h-0 flex-1 flex-col">
           <TransitionGroup name="drag-row" tag="ul" class="m-0 list-none p-0">
-            <li v-for="(task, taskIndex) in tasks" :key="keyOf(task)" :class="dimmed(task) ? 'pointer-events-none opacity-25' : ''">
+            <li v-for="(task, taskIndex) in tasks" :key="keyOf(task)" >
               <TodoItem :task="task" :index="taskIndex" :list-id="id" />
             </li>
           </TransitionGroup>

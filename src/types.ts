@@ -82,6 +82,8 @@ export interface Config {
   weekStartOnMonday: boolean;
   lastDayOpened: string;
   reportErrors: boolean;
+  experimentalSearch: boolean;
+  interfaceSounds: boolean;
   [key: string]: unknown;
 }
 

@@ -8,7 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "reka-ui";
-import { PhBell, PhBellSlash, PhClipboard, PhCopy, PhDotsThreeVertical, PhPlusSquare, PhTrash } from "@phosphor-icons/vue";
+import { PhBell, PhBellSlash, PhCalendarBlank, PhClipboard, PhCopy, PhDotsThreeVertical, PhPlusSquare, PhTrash } from "@phosphor-icons/vue";
 import BaseModal from "../components/BaseModal.vue";
 import ConfirmModal from "../components/ConfirmModal.vue";
 import TimePicker from "./toDoModal/TimePicker.vue";
@@ -37,6 +37,7 @@ import { dateToInputValue, formatTime, inputValueToId, isDayList } from "../lib/
 import { reorderTasksList } from "../lib/tasks";
 import { refreshDayNotifications } from "../lib/notifications";
 import { linkify } from "../lib/markdown";
+import { playCue } from "../lib/sfx";
 import { useI18n } from "vue-i18n";
 
 const { t } = useI18n();
@@ -47,6 +48,7 @@ const editingTitle = ref(false);
 const titleInput = ref<HTMLInputElement | null>(null);
 const newSubTask = ref("");
 const removeRepeatingOpen = ref(false);
+const changeDateOpen = ref(false);
 const subTaskEdit = ref<number | null>(null);
 const seriesId = ref<string | null>(null);
 /** A series has no list of its own, so the date/list controls and row actions hide. */
@@ -116,6 +118,7 @@ async function updateWithReorder(resetRepeating = true) {
 
 async function checkTodo() {
   if (!todo.value) return;
+  playCue(todo.value.checked ? "complete" : "uncomplete", config.interfaceSounds);
   if (todo.value.checked && config.moveCompletedTaskToBottom) {
     moveTodoToEnd(todo.value.listId, index.value);
     index.value = list.value.length - 1;
@@ -267,6 +270,7 @@ async function remove() {
   if (!todo.value) return;
   undoElement.value = { type: "task", todo: todo.value, index: index.value };
   removeTodo(todo.value.listId, index.value);
+  playCue("delete", config.interfaceSounds);
   await saveList(undoElement.value.todo.listId);
   modalOpen.todo = false;
   pushToast(t("todoDetails.taskRemoved"), `(${t("ui.undo")})`, undoRemove);
@@ -326,19 +330,6 @@ async function removeAllRepeating() {
     <template #header>
       <div class="flex min-w-0 flex-1 items-center gap-2 text-sm">
         <span v-if="seriesMode" class="truncate opacity-70">{{ $t("categories.series") }}</span>
-        <input
-          v-else-if="showingCalendar"
-          v-model="dateValue"
-          type="date"
-          class="rounded border border-transparent bg-transparent px-1 py-1 hover:border-border dark:hover:border-border-dark"
-        />
-        <select
-          v-else
-          v-model="pickedCustom"
-          class="min-w-0 rounded border border-transparent bg-transparent px-1 py-1 hover:border-border dark:hover:border-border-dark"
-        >
-          <option v-for="custom in customLists" :key="custom.id" :value="custom.id">{{ custom.name || custom.id }}</option>
-        </select>
       </div>
       <div class="flex items-center gap-1">
         <TimePicker :time="todo.time" @time-selected="changeTime" />
@@ -362,7 +353,11 @@ async function removeAllRepeating() {
         <PriorityPicker :priority="todo.priority" @change="changePriority" />
         <DropdownMenuRoot>
           <DropdownMenuTrigger as-child>
-            <button type="button" class="rounded p-2 hover:bg-black/5 dark:hover:bg-white/10">
+            <button
+              type="button"
+              class="rounded p-2 hover:bg-black/5 dark:hover:bg-white/10"
+              :aria-label="$t('ui.taskMenu')"
+            >
               <PhDotsThreeVertical :size="18" />
             </button>
           </DropdownMenuTrigger>
@@ -373,6 +368,13 @@ async function removeAllRepeating() {
             >
               <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="copy">
                 <PhClipboard /> {{ $t("donate.copy") }}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                v-if="!seriesMode"
+                class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10"
+                @select="changeDateOpen = true"
+              >
+                <PhCalendarBlank /> {{ $t("todoDetails.changeDate") }}
               </DropdownMenuItem>
               <DropdownMenuItem v-if="!seriesMode" class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="duplicate">
                 <PhCopy /> {{ $t("todoDetails.duplicate") }}
@@ -457,6 +459,30 @@ async function removeAllRepeating() {
           />
         </li>
       </ul>
+    </div>
+  </BaseModal>
+
+  <BaseModal
+    :open="changeDateOpen"
+    :title="$t('todoDetails.changeDate')"
+    width="22rem"
+    @update:open="changeDateOpen = $event"
+  >
+    <div class="space-y-3 px-4 py-4 text-sm">
+      <label v-if="showingCalendar" class="block">
+        <span class="text-xs font-medium text-gray-500">{{ $t("todoDetails.date") }}</span>
+        <input
+          v-model="dateValue"
+          type="date"
+          class="mt-1 w-full rounded border border-border bg-transparent px-2 py-1 dark:border-border-dark"
+        />
+      </label>
+      <label v-else class="block">
+        <span class="text-xs font-medium text-gray-500">{{ $t("todoDetails.customList") }}</span>
+        <select v-model="pickedCustom" class="mt-1 w-full rounded border border-border bg-transparent px-2 py-1 dark:border-border-dark">
+          <option v-for="custom in customLists" :key="custom.id" :value="custom.id">{{ custom.name || custom.id }}</option>
+        </select>
+      </label>
     </div>
   </BaseModal>
 

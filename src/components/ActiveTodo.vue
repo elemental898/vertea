@@ -9,6 +9,7 @@ import { refreshDayNotifications } from "../lib/notifications";
 import { formatTime } from "../lib/date";
 import { linkify } from "../lib/markdown";
 import { categoryById } from "../stores/categories";
+import { playCue } from "../lib/sfx";
 
 const { t } = useI18n();
 const item = computed(() => activeTodo.value);
@@ -58,6 +59,7 @@ async function remove() {
   if (!current) return;
   undoElement.value = { type: "task", todo: current.toDo, index: current.index };
   removeTodo(current.toDoListId, current.index);
+  playCue("delete", config.interfaceSounds);
   activeTodo.value = null;
   await saveList(current.toDoListId);
   refreshDayNotifications(current.toDoListId);

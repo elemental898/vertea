@@ -1,6 +1,9 @@
 {
   "settings": {
     "settings": "Settings",
+    "experimental": "Experimental",
+    "experimentalHint": "Unfinished features. They can change or break between releases.",
+    "experimentalSearch": "Search (Ctrl+K)",
     "language": "Language",
     "customLists": "Custom Lists",
     "darkTheme": "Dark Theme",
@@ -43,12 +46,13 @@
     "moveCompletedTaskToBottom": "Move completed tasks to bottom",
     "moveCompletedSubTaskToBottom": "Move completed sub-tasks to bottom",
     "fullscreenToDoModal": "To-do Details in full screen",
-    "weekStartOnMonday": "The Week start on Monday"
+    "weekStartOnMonday": "The Week start on Monday",
+    "interfaceSounds": "Interface sounds"
   },
   "donate": {
     "contribute": "Contribute",
     "contributeSponsor": "Contribute / Sponsor",
-    "supportMessage1": "Vertea is a free application backed by users like you! If you find Vertea useful please consider supporting us in any way you can. Your support makes the difference. Thanks for using Vertea.",
+    "supportMessage1": "Vertea is free and open source, built and maintained by one person. If it earns its place in your week, you can buy me a coffee — or star the repo, report a bug, or send a translation. All of it helps.",
     "supportMessage2": "Your support makes the difference. Thanks for supporting Vertea 😊",
     "comment": "Send feedback",
     "crypto": "Cripto",
@@ -66,7 +70,8 @@
     "translate": "Translate",
     "shareMessage": "I'm scheduling my week with Vertea, a free minimalist privacy-focused weekly planner and I think you'll love it too. Check it out!",
     "supportUs": "Support Us",
-    "splashMessage": "Enjoying Vertea? You can support the project here !"
+    "splashMessage": "Enjoying Vertea? You can support the project here !",
+    "koFi": "Buy me a coffee on Ko-fi"
   },
   "about": {
     "about": "About",
@@ -186,7 +191,8 @@
     "searchHint": "Type at least two characters",
     "edit": "Edit",
     "save": "Save",
-    "create": "Create"
+    "create": "Create",
+    "taskMenu": "Task menu"
   },
   "todoDetails": {
     "taskTitle": "Task title",
@@ -218,7 +224,10 @@
     "close": "Close",
     "actions": "Actions",
     "customWeekdays": "Custom Weekdays",
-    "daysOfMonth": "Days of Month"
+    "daysOfMonth": "Days of Month",
+    "changeDate": "Change date",
+    "date": "Date",
+    "customList": "List"
   },
   "notifications": {
     "noPendingTasksToday": "You have no scheduled tasks today.",
@@ -227,10 +236,6 @@
     "pendingTasksYesterdayAndToday": "You have {0} pending tasks yesterday and {1} scheduled tasks today."
   },
   "tags": {
-    "addTag": "Add tag",
-    "removeTag": "Remove tag",
-    "filter": "Filter by tag",
-    "clearFilter": "Clear filter",
     "priority": "Priority",
     "priority0": "No priority",
     "priority1": "Low priority",
@@ -239,8 +244,6 @@
   },
   "categories": {
     "category": "Category",
-    "filter": "Filter by category",
-    "clearFilter": "Clear filter",
     "noCategory": "No category",
     "newCategory": "New category…",
     "newCategoryPlaceholder": "New category",
@@ -259,6 +262,17 @@
     "emojiLabel": "Emoji",
     "colorLabel": "Colour",
     "create": "Create",
-    "edit": "Edit"
+    "edit": "Edit",
+    "emojiNone": "No emoji",
+    "emojiPicker": "Pick an emoji",
+    "removeConfirm": "{0} will be deleted. Its tasks are kept and simply lose the category."
+  },
+  "emojiGroups": {
+    "work": "Work",
+    "home": "Home",
+    "people": "People",
+    "health": "Health",
+    "fun": "Fun",
+    "money": "Everything else"
   }
 }

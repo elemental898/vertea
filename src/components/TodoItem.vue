@@ -9,6 +9,7 @@ import { moveTodoToEnd, reorderWithConfig } from "../stores/todoLists";
 import { beginTaskDrag, dragState, isPlaceholderTask } from "../lib/dragSort";
 import { refreshDayNotifications } from "../lib/notifications";
 import { formatTime } from "../lib/date";
+import { playCue } from "../lib/sfx";
 import { linkify } from "../lib/markdown";
 import { categoryById } from "../stores/categories";
 
@@ -48,6 +49,7 @@ function cancelEdit() {
 
 async function toggleCheck() {
   props.task.checked = !props.task.checked;
+  playCue(props.task.checked ? "complete" : "uncomplete", config.interfaceSounds);
   if (props.task.checked && config.moveCompletedTaskToBottom) moveTodoToEnd(props.listId, props.index);
   await reorderWithConfig(props.listId);
   refreshDayNotifications(props.listId);

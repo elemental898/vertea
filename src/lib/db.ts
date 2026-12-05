@@ -54,7 +54,9 @@ function defaultConfig(): Config {
     fullscreenToDoModal: false,
     weekStartOnMonday: true,
     lastDayOpened: today,
-    reportErrors: false
+    reportErrors: false,
+    experimentalSearch: false,
+    interfaceSounds: true
   };
 }
 
@@ -141,6 +143,9 @@ const browser = {
           for (const task of tasks) {
             if (task.category && !keep.has(task.category)) task.category = null;
           }
+        }
+        for (const event of Object.values(state.repeatingEvents ?? {})) {
+          if (event.data.category && !keep.has(event.data.category)) event.data.category = null;
         }
         state.categories = next.map((category, position) => ({ ...category, position }));
         this.write(state);
