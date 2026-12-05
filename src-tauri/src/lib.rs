@@ -9,6 +9,27 @@ use tauri::{
     Manager, WindowEvent,
 };
 
+/// Directory Tauri uses for app data on Linux (`$XDG_DATA_HOME/<identifier>`).
+fn default_data_dir() -> std::path::PathBuf {
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share")
+        });
+    base.join("io.github.elemental898.vertea")
+}
+
+/// Headless migration entry point: import a legacy `.wtdb` backup into the app database.
+pub fn import_backup_to_default_db(path: &str) -> Result<(), String> {
+    let dir = default_data_dir();
+    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    let database = Db::open(&dir.join("vertea.db")).map_err(|error| error.to_string())?;
+    let body = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let data: serde_json::Value = serde_json::from_str(&body).map_err(|error| error.to_string())?;
+    database.import_backup(&data).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {

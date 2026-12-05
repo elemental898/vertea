@@ -68,8 +68,9 @@ impl Default for Task {
 pub struct RepeatingEvent {
     #[serde(default)]
     pub id: String,
-    #[serde(default)]
+    #[serde(default, rename = "start_date", alias = "startDate")]
     pub start_date: Option<String>,
+    #[serde(rename = "repeating_rule", alias = "repeatingRule")]
     pub repeating_rule: String,
     #[serde(default, rename = "type")]
     pub kind: Option<String>,
@@ -80,7 +81,7 @@ pub struct RepeatingEvent {
         skip_serializing_if = "Option::is_none"
     )]
     pub occurrences_type: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, rename = "end_date", alias = "endDate", skip_serializing_if = "Option::is_none")]
     pub end_date: Option<String>,
     pub data: Task,
 }

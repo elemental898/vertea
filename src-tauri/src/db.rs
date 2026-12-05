@@ -751,6 +751,33 @@ mod tests {
     }
 
     #[test]
+    fn legacy_repeating_event_with_snake_case_fields_imports() {
+        let db = Db::open_in_memory().unwrap();
+        let backup = json!({
+            "config": "{\"language\":\"en\"}",
+            "customTodoListIds": "[]",
+            "todoLists": {},
+            "repeating_events": {
+                "1794776739291": {
+                    "start_date": "2026-11-17T00:00:00.000Z",
+                    "repeating_rule": "DTSTART:20261117T000000Z\nRRULE:FREQ=WEEKLY;BYDAY=TU,TH,SA",
+                    "type": "5",
+                    "ocurrencesType": "",
+                    "data": { "text": "repeating", "listId": "20261117" },
+                    "id": "1794776739291",
+                    "end_date": "2041-11-15T21:05:39.293Z"
+                }
+            },
+            "repeating_events_by_date": {}
+        });
+        db.import_backup(&backup).unwrap();
+        let events = db.load_repeating_events().unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events["1794776739291"].start_date.as_deref(), Some("2026-11-17T00:00:00.000Z"));
+        assert!(events["1794776739291"].repeating_rule.contains("FREQ=WEEKLY"));
+    }
+
+    #[test]
     fn config_migration_fills_new_keys() {
         let mut config = json!({ "calendar": true, "columns": 7 });
         migrate_config(&mut config);
