@@ -20,6 +20,13 @@ export interface Task {
   repeatingEvent: string | null;
 }
 
+export interface SearchHit {
+  listId: string;
+  index: number;
+  text: string;
+  checked: boolean;
+}
+
 export interface RepeatingEvent {
   id: string;
   startDate?: string;

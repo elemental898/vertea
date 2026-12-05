@@ -404,6 +404,7 @@ const subtitle = computed(() => {
         <div class="min-w-0 flex-1">
           <label
             v-if="!editingTitle"
+            data-todo-title
             class="block min-h-6 cursor-text text-lg font-medium"
             :class="todo.checked ? 'line-through opacity-60' : ''"
             @dblclick="startTitleEdit"
@@ -412,6 +413,7 @@ const subtitle = computed(() => {
           <input
             v-else
             ref="titleInput"
+            data-todo-title-input
             v-model="todo.text"
             class="w-full rounded border-2 border-black bg-transparent px-1 text-lg font-medium outline-none dark:border-white/60"
             :placeholder="$t('todoDetails.taskTitle')"

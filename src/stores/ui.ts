@@ -14,6 +14,7 @@ export const modalOpen = reactive({
   tips: false,
   welcome: false,
   recurring: false,
+  search: false,
   donate: false
 });
 export const importing = ref<null | string>(null);

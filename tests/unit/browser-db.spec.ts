@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { browserBackend, db } from "../../src/lib/db";
-import { newTask } from "../../src/types";
+import { newTask, type SearchHit } from "../../src/types";
 
 describe("browser persistence backend", () => {
   beforeEach(() => localStorage.clear());
@@ -51,5 +51,25 @@ describe("browser persistence backend", () => {
 
   it("rejects backups without config", () => {
     expect(() => browserBackend.importJson(JSON.stringify({ todoLists: {} }))).toThrow("Invalid backup file");
+  });
+
+  it("searches text, description, tags and subtasks in the browser backend", () => {
+    localStorage.setItem("vertea.browser", JSON.stringify({
+      config: null,
+      lists: {
+        "20261205": [
+          { ...newTask("20261205", "Buy Milk"), desc: "", tags: [] },
+          { ...newTask("20261205", "ship it"), tags: ["Work"] },
+          { ...newTask("20261205", "second"), subTaskList: [{ text: "needle", checked: false }] }
+        ]
+      },
+      customLists: [], repeatingEvents: {}, eventDates: {}
+    }));
+    expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "milk" })).toEqual([
+      { listId: "20261205", index: 0, text: "Buy Milk", checked: false }
+    ]);
+    expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "WORK" })[0].index).toBe(1);
+    expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "needle" })[0].index).toBe(2);
+    expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "a" })).toEqual([]);
   });
 });

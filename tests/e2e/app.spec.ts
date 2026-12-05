@@ -504,3 +504,20 @@ test.describe("Filter by tag", () => {
     await expect(page.locator(today).getByText("gamma", { exact: true })).toBeVisible();
   });
 });
+
+test("searches by tag and opens the real task", async ({ page }) => {
+  await addTask(page, "ship the release");
+  const overlay = await hoverOverlay(page, "ship the release");
+  await overlay.locator("button").nth(1).click();
+  const tagInput = page.getByPlaceholder("Add tag");
+  await tagInput.fill("Work");
+  await tagInput.press("Enter");
+  await page.keyboard.press("Escape");
+
+  await page.keyboard.press("Control+k");
+  await page.getByPlaceholder("Search tasks").fill("work");
+  const hit = page.locator("[data-search-hit]").filter({ hasText: "ship the release" });
+  await expect(hit).toHaveCount(1);
+  await hit.click();
+  await expect(page.locator("[data-todo-title]")).toContainText("ship the release");
+});

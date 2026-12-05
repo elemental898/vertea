@@ -17,6 +17,7 @@ import WelcomeModal from "./views/WelcomeModal.vue";
 import ToDoModal from "./views/ToDoModal.vue";
 import RecurringEventsModal from "./views/RecurringEventsModal.vue";
 import DonateModal from "./views/DonateModal.vue";
+import SearchPalette from "./components/SearchPalette.vue";
 import { config, loadConfig, updateConfig } from "./stores/config";
 import { editingCustomListId, listToClear, modalOpen, listToRemove, importing } from "./stores/ui";
 import {
@@ -49,6 +50,13 @@ const splash = ref<InstanceType<typeof SplashScreen> | null>(null);
 let dayTimer: ReturnType<typeof setTimeout> | null = null;
 let resizing = false;
 
+function onGlobalKeydown(event: KeyboardEvent) {
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
+  if (modalOpen.todo || modalOpen.config || modalOpen.welcome) return;
+  event.preventDefault();
+  modalOpen.search = true;
+}
+
 const dates = computed(() => {
   const selected = /^\d{8}$/.test(selectedDate.value) ? selectedDate.value : todayId();
   const list = [addDays(selected, -1), selected];
@@ -77,6 +85,7 @@ onMounted(async () => {
   ready.value = true;
   scheduleDayReset();
   window.addEventListener("resize", resetWeekScroll);
+  window.addEventListener("keydown", onGlobalKeydown);
   await nextTick();
   resetWeekScroll();
   splash.value?.hide();
@@ -87,6 +96,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener("resize", resetWeekScroll);
+  window.removeEventListener("keydown", onGlobalKeydown);
   if (dayTimer) clearTimeout(dayTimer);
 });
 
@@ -321,6 +331,7 @@ async function newCustomList() {
     <WelcomeModal />
     <ToDoModal />
     <RecurringEventsModal />
+    <SearchPalette />
     <DonateModal />
     <ImportingModal :open="importing !== null" :text="importing ? $t(importing) : ''" @update:open="importing = null" />
 

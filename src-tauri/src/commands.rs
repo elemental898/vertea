@@ -7,7 +7,7 @@ use tauri::{
 };
 
 use crate::db::Db;
-use crate::models::{CustomList, RepeatingEvent, Task};
+use crate::models::{CustomList, RepeatingEvent, SearchHit, Task};
 
 type CmdResult<T> = Result<T, String>;
 
@@ -38,6 +38,11 @@ pub fn save_list(db: State<'_, Db>, list_id: String, tasks: Vec<Task>) -> CmdRes
 #[tauri::command]
 pub fn delete_list(db: State<'_, Db>, list_id: String) -> CmdResult<()> {
     db.delete_list(&list_id).map_err(err)
+}
+
+#[tauri::command]
+pub fn search_tasks(db: State<'_, Db>, query: String, limit: Option<u32>) -> CmdResult<Vec<SearchHit>> {
+    db.search_tasks(&query, limit.unwrap_or(50) as usize).map_err(err)
 }
 
 #[tauri::command]

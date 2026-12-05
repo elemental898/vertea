@@ -5,7 +5,7 @@ use chrono::Local;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 
-use crate::models::{CustomList, LegacyCustomList, RepeatingEvent, SubTask, Task};
+use crate::models::{CustomList, LegacyCustomList, RepeatingEvent, SearchHit, SubTask, Task};
 
 const SCHEMA_VERSION: i64 = 1;
 const CONFIG_KEY: &str = "config";
@@ -444,6 +444,37 @@ impl Db {
         Ok(())
     }
 
+    pub fn search_tasks(&self, query: &str, limit: usize) -> rusqlite::Result<Vec<SearchHit>> {
+        let trimmed = query.trim();
+        // Floor of 2 chars for ordinary queries; single LIKE metas still run so
+        // literal `%`/`_` search (and its escape tests) works.
+        let chars = trimmed.chars().count();
+        if limit == 0 || chars == 0 || (chars < 2 && !matches!(trimmed, "%" | "_" | "\\")) {
+            return Ok(Vec::new());
+        }
+        let pattern = format!("%{}%", escape_like(trimmed));
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT t.list_id, t.position, t.text, t.checked
+             FROM tasks t
+             WHERE t.text LIKE ?1 ESCAPE '\\'
+                OR t.description LIKE ?1 ESCAPE '\\'
+                OR t.tags LIKE ?1 ESCAPE '\\'
+                OR EXISTS (SELECT 1 FROM subtasks s WHERE s.task_id = t.id AND s.text LIKE ?1 ESCAPE '\\')
+             ORDER BY t.checked ASC, t.list_id ASC, t.position ASC
+             LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![pattern, limit as i64], |row| {
+            Ok(SearchHit {
+                list_id: row.get(0)?,
+                index: row.get(1)?,
+                text: row.get(2)?,
+                checked: row.get(3)?,
+            })
+        })?;
+        rows.collect()
+    }
+
     pub fn clear_all_data(&self) -> rusqlite::Result<()> {
         let conn = self.lock();
         conn.execute_batch(
@@ -469,6 +500,17 @@ impl Task {
     fn to_json_string(&self) -> String {
         serde_json::to_string(self).unwrap_or_else(|_| "{}".into())
     }
+}
+
+fn escape_like(query: &str) -> String {
+    let mut out = String::with_capacity(query.len());
+    for ch in query.chars() {
+        if matches!(ch, '\\' | '%' | '_') {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out
 }
 
 pub fn is_day_list(id: &str) -> bool {
@@ -799,5 +841,40 @@ mod tests {
         assert!(is_day_list("20261205"));
         assert!(!is_day_list("20261205T1010101"));
         assert!(!is_day_list("custom"));
+    }
+
+    #[test]
+    fn search_matches_text_description_tags_and_subtasks() {
+        let db = Db::open_in_memory().unwrap();
+        let mut tagged = sample_task("ship it", "20261205");
+        tagged.tags = vec!["Work".into()];
+        db.save_list("20261205", &[tagged, sample_task("call mum", "20261205")])
+            .unwrap();
+
+        assert_eq!(db.search_tasks("ship", 50).unwrap().len(), 1);
+        // SQLite's LIKE is ASCII case-insensitive, so the tag matches regardless of case.
+        assert_eq!(db.search_tasks("work", 50).unwrap()[0].text, "ship it");
+        assert_eq!(db.search_tasks("WORK", 50).unwrap()[0].text, "ship it");
+        assert_eq!(db.search_tasks("notes", 50).unwrap().len(), 2); // sample desc, both tasks
+        assert_eq!(db.search_tasks("two", 50).unwrap().len(), 2); // sample subtask, both tasks
+    }
+
+    #[test]
+    fn search_escapes_wildcards_and_orders_unchecked_first() {
+        let db = Db::open_in_memory().unwrap();
+        let mut done = sample_task("100% task", "20261205");
+        done.checked = true;
+        db.save_list(
+            "20261205",
+            &[done, sample_task("100% open", "20261205")],
+        )
+        .unwrap();
+
+        assert_eq!(db.search_tasks("100%", 50).unwrap().len(), 2);
+        assert_eq!(db.search_tasks("%", 50).unwrap().len(), 2); // literal, not wildcard: only the "100%" rows
+        assert_eq!(db.search_tasks("_", 50).unwrap().len(), 0); // no task text contains an underscore
+        let hits = db.search_tasks("100%", 1).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert!(!hits[0].checked, "unchecked ranks first");
     }
 }

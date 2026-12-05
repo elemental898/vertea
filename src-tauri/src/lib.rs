@@ -90,6 +90,7 @@ pub fn run() {
             commands::save_config,
             commands::load_list,
             commands::save_list,
+            commands::search_tasks,
             commands::delete_list,
             commands::rename_list,
             commands::get_custom_lists,

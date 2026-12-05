@@ -1,4 +1,4 @@
-import type { Config, CustomList, RepeatingEvent, Task } from "../types";
+import type { Config, CustomList, RepeatingEvent, SearchHit, Task } from "../types";
 import { todayId } from "./date";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
@@ -158,6 +158,24 @@ const browser = {
         return undefined as T;
       case "get_app_version":
         return "3.1.0" as T;
+      case "search_tasks": {
+        const needle = String(args.query ?? "").trim().toLowerCase();
+        if (needle.length === 0 || (needle.length < 2 && needle !== "%" && needle !== "_" && needle !== "\\")) {
+          return [] as unknown as T;
+        }
+        const limit = Number(args.limit ?? 50);
+        const hits: SearchHit[] = [];
+        for (const [listId, tasks] of Object.entries(state.lists)) {
+          tasks.forEach((task, index) => {
+            const haystack = [task.text, task.desc, ...(task.tags ?? []), ...(task.subTaskList ?? []).map((sub) => sub.text)]
+              .join("\n")
+              .toLowerCase();
+            if (haystack.includes(needle)) hits.push({ listId, index, text: task.text, checked: task.checked });
+          });
+        }
+        hits.sort((a, b) => Number(a.checked) - Number(b.checked) || a.listId.localeCompare(b.listId) || a.index - b.index);
+        return hits.slice(0, limit) as unknown as T;
+      }
       default:
         throw new Error(`Unknown command: ${command}`);
     }
@@ -222,7 +240,8 @@ export const db = {
   loadEventDates: (date: string) => call<Record<string, boolean>>("load_event_dates", { date }),
   saveEventDates: (date: string, ids: Record<string, boolean>) => call<void>("save_event_dates", { date, ids }),
   clearAllData: () => call<void>("clear_all_data"),
-  appVersion: () => call<string>("get_app_version")
+  appVersion: () => call<string>("get_app_version"),
+  searchTasks: (query: string, limit = 50) => call<SearchHit[]>("search_tasks", { query, limit })
 };
 
 /** Export the database through the native save dialog (Tauri) or a download (web). */

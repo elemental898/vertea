@@ -107,3 +107,14 @@ pub struct LegacyCustomList {
     #[serde(default)]
     pub list_name: String,
 }
+
+/// One search result. Deliberately not a `Task`: the frontend must reopen the
+/// task it already holds in memory, not a detached copy.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHit {
+    pub list_id: String,
+    pub index: i64,
+    pub text: String,
+    pub checked: bool,
+}

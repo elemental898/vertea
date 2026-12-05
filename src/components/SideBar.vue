@@ -8,6 +8,7 @@ import {
   PhHouse,
   PhInfo,
   PhLightbulb,
+  PhMagnifyingGlass,
   PhPrinter
 } from "@phosphor-icons/vue";
 import { config } from "../stores/config";
@@ -56,6 +57,15 @@ function print() {
       <PhArrowsClockwise />
     </button>
 
+
+    <button
+      type="button"
+      class="rounded p-3 text-2xl text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
+      :title="$t('ui.search')"
+      @click="modalOpen.search = true"
+    >
+      <PhMagnifyingGlass />
+    </button>
     <span class="flex-1" />
 
     <div class="group relative">
