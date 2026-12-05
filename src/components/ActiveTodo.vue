@@ -8,9 +8,11 @@ import { moveTodoToEnd, reorderWithConfig, removeTodo, insertTodo, saveList } fr
 import { refreshDayNotifications } from "../lib/notifications";
 import { formatTime } from "../lib/date";
 import { linkify } from "../lib/markdown";
+import { categoryById } from "../stores/categories";
 
 const { t } = useI18n();
 const item = computed(() => activeTodo.value);
+const category = computed(() => categoryById(item.value?.toDo.category));
 const position = computed(() => {
   const container = item.value?.container;
   if (!container) return {};
@@ -83,7 +85,7 @@ function hide() {
   >
     <div class="flex min-h-[26px] items-start gap-1 px-2 py-0.5 leading-5">
       <button type="button" class="pointer-events-auto mt-1 shrink-0" @click="toggleCheck">
-        <PhCheckCircle v-if="item.toDo.color !== 'none'" :size="12" weight="fill" :color="item.toDo.color" />
+        <PhCheckCircle v-if="category" :size="12" weight="fill" :color="category.color" />
         <PhCircle v-else :size="12" class="opacity-60" />
       </button>
       <span

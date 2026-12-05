@@ -1,9 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-fn default_color() -> String {
-    "none".into()
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SubTask {
@@ -30,12 +26,10 @@ pub struct Task {
     pub desc: String,
     #[serde(default)]
     pub sub_task_list: Vec<SubTask>,
-    #[serde(default = "default_color")]
-    pub color: String,
     #[serde(default)]
     pub priority: i64,
-    #[serde(default)]
-    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
     #[serde(default)]
     pub time: Option<String>,
     #[serde(default)]
@@ -53,9 +47,8 @@ impl Default for Task {
             list_id: String::new(),
             desc: String::new(),
             sub_task_list: Vec::new(),
-            color: default_color(),
             priority: 0,
-            tags: Vec::new(),
+            category: None,
             time: None,
             alarm: false,
             repeating_event: None,
@@ -94,6 +87,22 @@ pub struct CustomList {
     pub id: String,
     #[serde(default)]
     pub name: String,
+    #[serde(default)]
+    pub position: i64,
+}
+
+/// A named, coloured, emoji-tagged bucket. Tasks reference one by id, so a
+/// rename or recolour shows up everywhere without touching a task row.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Category {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub color: String,
+    #[serde(default)]
+    pub emoji: String,
     #[serde(default)]
     pub position: i64,
 }

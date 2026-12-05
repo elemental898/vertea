@@ -1,4 +1,4 @@
-import type { Config, CustomList, RepeatingEvent, SearchHit, Task } from "../types";
+import type { Category, Config, CustomList, RepeatingEvent, SearchHit, Task } from "../types";
 import { todayId } from "./date";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
@@ -13,6 +13,7 @@ interface BrowserState {
   config: Config | null;
   lists: Record<string, Task[]>;
   customLists: CustomList[];
+  categories: Category[];
   repeatingEvents: Record<string, RepeatingEvent>;
   eventDates: Record<string, Record<string, boolean>>;
 }
@@ -69,6 +70,7 @@ const browser = {
           config: parsed.config ?? null,
           lists: parsed.lists ?? {},
           customLists: parsed.customLists ?? [],
+          categories: parsed.categories ?? [],
           repeatingEvents: parsed.repeatingEvents ?? {},
           eventDates: parsed.eventDates ?? {}
         };
@@ -76,7 +78,7 @@ const browser = {
     } catch {
       /* corrupted storage falls back to a clean database */
     }
-    return { config: null, lists: {}, customLists: [], repeatingEvents: {}, eventDates: {} };
+    return { config: null, lists: {}, customLists: [], categories: [], repeatingEvents: {}, eventDates: {} };
   },
   write(state: BrowserState): void {
     localStorage.setItem(BROWSER_STORAGE_KEY, JSON.stringify(state));
@@ -130,6 +132,20 @@ const browser = {
         this.write(state);
         return undefined as T;
       }
+      case "get_categories":
+        return clone(state.categories) as T;
+      case "save_categories": {
+        const next = clone(args.categories as Category[]);
+        const keep = new Set(next.map((category) => category.id));
+        for (const tasks of Object.values(state.lists)) {
+          for (const task of tasks) {
+            if (task.category && !keep.has(task.category)) task.category = null;
+          }
+        }
+        state.categories = next.map((category, position) => ({ ...category, position }));
+        this.write(state);
+        return undefined as T;
+      }
       case "load_repeating_events":
         return clone(state.repeatingEvents) as T;
       case "save_repeating_event": {
@@ -154,7 +170,7 @@ const browser = {
         this.write(state);
         return undefined as T;
       case "clear_all_data":
-        this.write({ config: null, lists: {}, customLists: [], repeatingEvents: {}, eventDates: {} });
+        this.write({ config: null, lists: {}, customLists: [], categories: [], repeatingEvents: {}, eventDates: {} });
         return undefined as T;
       case "get_app_version":
         return "3.1.0" as T;
@@ -169,7 +185,8 @@ const browser = {
           tasks.forEach((task, index) => {
             // Field by field, like the Rust query: joining first would let a query
             // match across a boundary that no single field contains.
-            const fields = [task.text, task.desc, ...(task.tags ?? []), ...(task.subTaskList ?? []).map((sub) => sub.text)];
+            const category = state.categories.find((item) => item.id === task.category);
+            const fields = [task.text, task.desc, category?.name ?? "", ...(task.subTaskList ?? []).map((sub) => sub.text)];
             if (fields.some((field) => (field ?? "").toLowerCase().includes(needle))) {
               hits.push({ listId, index, text: task.text, checked: task.checked });
             }
@@ -202,6 +219,7 @@ const browser = {
         name: item.listName,
         position
       })),
+      categories: clone((data.categories as Category[]) ?? []),
       repeatingEvents: clone((data.repeating_events as Record<string, RepeatingEvent>) ?? {}),
       eventDates: clone((data.repeating_events_by_date as Record<string, Record<string, boolean>>) ?? {})
     };
@@ -215,10 +233,11 @@ function buildBackup(state: BrowserState) {
   return {
     config: JSON.stringify(state.config ?? defaultConfig()),
     customTodoListIds: JSON.stringify(state.customLists.map((list) => ({ listId: list.id, listName: list.name }))),
+    categories: state.categories,
     todoLists,
     repeating_events: state.repeatingEvents,
     repeating_events_by_date: state.eventDates,
-    vertea: { schema: 1, exportedAt: new Date().toISOString(), engine: "browser" }
+    vertea: { schema: 2, exportedAt: new Date().toISOString(), engine: "browser" }
   };
 }
 
@@ -236,6 +255,8 @@ export const db = {
   renameList: (listId: string, name: string) => call<void>("rename_list", { listId, name }),
   getCustomLists: () => call<CustomList[]>("get_custom_lists"),
   saveCustomLists: (lists: CustomList[]) => call<void>("save_custom_lists", { lists }),
+  getCategories: () => call<Category[]>("get_categories"),
+  saveCategories: (categories: Category[]) => call<void>("save_categories", { categories }),
   loadRepeatingEvents: () => call<Record<string, RepeatingEvent>>("load_repeating_events"),
   saveRepeatingEvent: (event: RepeatingEvent) => call<void>("save_repeating_event", { event }),
   deleteRepeatingEvent: (id: string) => call<void>("delete_repeating_event", { id }),

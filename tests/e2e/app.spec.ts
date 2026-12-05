@@ -225,12 +225,11 @@ const recurringTask = (text: string) => ({
   listId: DAY(),
   desc: "",
   subTaskList: [],
-  color: "none",
   priority: 0,
+  category: null,
   time: null,
   alarm: false,
-  repeatingEvent: "ev1",
-  tags: ["Team"]
+  repeatingEvent: "ev1"
 });
 const recurringEvent = {
   id: "ev1",
@@ -369,9 +368,9 @@ test("dropping between completed and active tasks keeps the chosen slot", async 
       config: { ...config(), firstTimeOpen: false, moveCompletedTaskToBottom: false, autoReorderTasks: false },
       lists: {
         [today]: [
-          { id: 11, text: "Done one", checked: true, listId: today, desc: "", subTaskList: [], color: "none", priority: 0, tags: [], time: null, alarm: false, repeatingEvent: null },
-          { id: 12, text: "Done two", checked: true, listId: today, desc: "", subTaskList: [], color: "none", priority: 0, tags: [], time: null, alarm: false, repeatingEvent: null },
-          { id: 13, text: "Wanted", checked: false, listId: today, desc: "", subTaskList: [], color: "none", priority: 0, tags: [], time: null, alarm: false, repeatingEvent: null }
+          { id: 11, text: "Done one", checked: true, listId: today, desc: "", subTaskList: [], priority: 0, category: null, time: null, alarm: false, repeatingEvent: null },
+          { id: 12, text: "Done two", checked: true, listId: today, desc: "", subTaskList: [], priority: 0, category: null, time: null, alarm: false, repeatingEvent: null },
+          { id: 13, text: "Wanted", checked: false, listId: today, desc: "", subTaskList: [], priority: 0, category: null, time: null, alarm: false, repeatingEvent: null }
         ]
       },
       customLists: [],
@@ -397,126 +396,116 @@ test("dropping between completed and active tasks keeps the chosen slot", async 
     .toEqual(["Done one", "Wanted", "Done two"]);
 });
 
-test("adds a tag and priority in the details modal and persists them", async ({ page }) => {
+test("assigns a category in the details modal and shows its chip and colour", async ({ page }) => {
+  await page.getByTitle("Settings").click();
+  await page.getByRole("button", { name: "Categories" }).click();
+  await page.getByPlaceholder("Category name").fill("Work");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+
   await addTask(page, "ship the release");
   const overlay = await hoverOverlay(page, "ship the release");
-  await overlay.locator("button").nth(1).click(); // open details
-
-  const tagInput = page.getByPlaceholder("Add tag");
-  await tagInput.fill("#Work");
-  await tagInput.press("Enter");
-  await expect(page.locator("[data-tag-edit-chip]")).toHaveText(["Work"]);
-
-
-  await page.getByRole("combobox").selectOption({ label: "High priority" });
+  await overlay.locator("button").nth(1).click();
+  await page.getByRole("combobox", { name: "Category" }).selectOption({ label: "Work" });
+  await page.getByRole("combobox", { name: "Priority" }).selectOption({ label: "High priority" });
   await page.keyboard.press("Escape");
   await page.reload();
   await ready(page);
 
   const row = page.locator(`#list${DAY()}`).locator("[data-dragrow]", { hasText: "ship the release" });
-  await expect(row.locator("[data-tag-chip]").filter({ hasText: "Work" })).toHaveCount(1);
+  await expect(row.locator("[data-category-chip]")).toHaveText("Work");
+  await expect(row.locator("[data-category-dot]")).toHaveAttribute("data-category-dot", "on");
   await expect(row.locator("[data-priority]")).toHaveAttribute("data-priority", "3");
 });
 
-test("adding the same tag twice in different case keeps one chip", async ({ page }) => {
+test("a category created from the task dialog is added to the library", async ({ page }) => {
   await addTask(page, "one task");
   const overlay = await hoverOverlay(page, "one task");
   await overlay.locator("button").nth(1).click();
-  const tagInput = page.getByPlaceholder("Add tag");
-  await tagInput.fill("Work");
-  await tagInput.press("Enter");
-  await tagInput.fill("WORK");
-  await tagInput.press("Enter");
-  await expect(page.locator("[data-tag-edit-chip]")).toHaveText(["Work"]);
+
+  await page.getByRole("combobox", { name: "Category" }).selectOption("__new");
+  await page.getByPlaceholder("New category").fill("Errands");
+  await page.getByPlaceholder("New category").press("Enter");
+  await page.keyboard.press("Escape");
+
+  const row = page.locator(`#list${DAY()}`).locator("[data-dragrow]", { hasText: "one task" });
+  await expect(row.locator("[data-category-chip]")).toHaveText("Errands");
 });
 
-test.describe("Filter by tag", () => {
-  test("filtering by a tag dims other tasks and clearing restores them", async ({ page }) => {
-    await addTask(page, "tagged work");
-    await addTask(page, "plain task");
+test.describe("Filter by category", () => {
+  test("filters by one category, dims the rest, and survives its tasks leaving", async ({ page }) => {
+    await page.evaluate((value) => localStorage.setItem("vertea.browser", value), JSON.stringify({
+      config: { ...config(), firstTimeOpen: false },
+      lists: { [DAY()]: [
+        { ...recurringTask("work task"), repeatingEvent: null, category: "c1" },
+        { ...recurringTask("other task"), repeatingEvent: null, category: null }
+      ]},
+      customLists: [],
+      categories: [{ id: "c1", name: "Work", color: "#06b6d4", emoji: "💼", position: 0 }],
+      repeatingEvents: {}, eventDates: {}
+    }));
+    await page.reload();
+    await ready(page);
 
-    const overlay = await hoverOverlay(page, "tagged work");
-    await overlay.locator("button").nth(1).click();
-    const tagInput = page.getByPlaceholder("Add tag");
-    await tagInput.fill("Work");
-    await tagInput.press("Enter");
-    await page.keyboard.press("Escape");
-
-    await page.getByRole("button", { name: "Filter by tag" }).click();
-    await page.getByRole("menuitemcheckbox", { name: "Work" }).click();
+    await page.getByRole("button", { name: "Filter by category" }).click();
+    await page.getByRole("menuitemradio", { name: /Work/ }).click();
     await page.keyboard.press("Escape");
 
     const column = page.locator(`#list${DAY()}`);
     // Both rows stay in the DOM: the drag engine counts them.
     await expect(column.locator("[data-dragrow]")).toHaveCount(2);
-    await expect(column.locator("li", { hasText: "plain task" })).toHaveClass(/opacity-25/);
-    await expect(column.locator("li", { hasText: "tagged work" })).not.toHaveClass(/opacity-25/);
+    await expect(column.locator("li", { hasText: "other task" })).toHaveClass(/opacity-25/);
+    await expect(column.locator("li", { hasText: "work task" })).not.toHaveClass(/opacity-25/);
+
+    // Delete the only matching task: the bar must outlive its category's tasks.
+    const overlay = await hoverOverlay(page, "work task");
+    await overlay.locator("button").last().click();
+    await expect(page.getByRole("button", { name: "Clear filter" })).toBeVisible();
 
     await page.getByRole("button", { name: "Clear filter" }).click();
-    await expect(column.locator("li", { hasText: "plain task" })).not.toHaveClass(/opacity-25/);
+    await expect(column.locator("li", { hasText: "other task" })).not.toHaveClass(/opacity-25/);
   });
 
   test("the filter bar survives hiding the calendar", async ({ page }) => {
-    await addTask(page, "only task");
-    const overlay = await hoverOverlay(page, "only task");
-    await overlay.locator("button").nth(1).click();
-    const tagInput = page.getByPlaceholder("Add tag");
-    await tagInput.fill("Work");
-    await tagInput.press("Enter");
+    await page.evaluate((value) => localStorage.setItem("vertea.browser", value), JSON.stringify({
+      config: { ...config(), firstTimeOpen: false },
+      lists: { [DAY()]: [{ ...recurringTask("only task"), repeatingEvent: null, category: "c1" }] },
+      customLists: [],
+      categories: [{ id: "c1", name: "Work", color: "#06b6d4", emoji: "", position: 0 }],
+      repeatingEvents: {}, eventDates: {}
+    }));
+    await page.reload();
+    await ready(page);
+
+    await page.getByRole("button", { name: "Filter by category" }).click();
+    await page.getByRole("menuitemradio", { name: /Work/ }).click();
     await page.keyboard.press("Escape");
 
-    // Hide the calendar. Settings opens on its General tab, where "Calendar" is a
-    // plain labelled checkbox; both labels exist in en.json as "Settings"/"Calendar".
+    // Settings opens on its General tab, where "Calendar" is a labelled checkbox.
     await page.getByTitle("Settings").click();
     await page.getByText("Calendar", { exact: true }).click();
     await page.keyboard.press("Escape");
 
-    await expect(page.getByRole("button", { name: "Filter by tag" })).toBeVisible();
-  });
-
-  test("a filter outlives the tag it filters on and can still be cleared", async ({ page }) => {
-    await addTask(page, "tagged work");
-    await addTask(page, "plain task");
-    const overlay = await hoverOverlay(page, "tagged work");
-    await overlay.locator("button").nth(1).click();
-    const tagInput = page.getByPlaceholder("Add tag");
-    await tagInput.fill("Work");
-    await tagInput.press("Enter");
-    await page.keyboard.press("Escape");
-
-    await page.getByRole("button", { name: "Filter by tag" }).click();
-    await page.getByRole("menuitemcheckbox", { name: "Work" }).click();
-    await page.keyboard.press("Escape");
-
-    // Remove the only task carrying the filtered tag. Every remaining row stays
-    // dimmed, so the filter itself must remain visible and clearable.
-    const tagged = await hoverOverlay(page, "tagged work");
-    await tagged.locator("button").nth(2).click();
-
-    const column = page.locator(`#list${DAY()}`);
-    await expect(column.locator("li", { hasText: "plain task" })).toHaveClass(/opacity-25/);
-    // The tag is gone from every list, so the funnel menu has nothing to offer,
-    // but the active chip and the clear button must both survive.
-    await expect(page.getByRole("button", { name: "Filter by tag" })).toBeHidden();
-    await page.getByRole("button", { name: "Clear filter" }).click();
-    await expect(column.locator("li", { hasText: "plain task" })).not.toHaveClass(/opacity-25/);
+    await expect(page.getByRole("button", { name: "Clear filter" })).toBeVisible();
   });
 
   test("drag still lands correctly while a filter is active", async ({ page }) => {
-    await addTask(page, "alpha");
-    await addTask(page, "beta");
-    await addTask(page, "gamma");
-    for (const text of ["alpha", "beta"]) {
-      const overlay = await hoverOverlay(page, text);
-      await overlay.locator("button").nth(1).click();
-      const tagInput = page.getByPlaceholder("Add tag");
-      await tagInput.fill("Work");
-      await tagInput.press("Enter");
-      await page.keyboard.press("Escape");
-    }
+    await page.evaluate((value) => localStorage.setItem("vertea.browser", value), JSON.stringify({
+      config: { ...config(), firstTimeOpen: false },
+      lists: { [DAY()]: ["alpha", "beta", "gamma"].map((text, index) => ({
+        ...recurringTask(text),
+        repeatingEvent: null,
+        category: index < 2 ? "c1" : null
+      })) },
+      customLists: [],
+      categories: [{ id: "c1", name: "Work", color: "#06b6d4", emoji: "", position: 0 }],
+      repeatingEvents: {}, eventDates: {}
+    }));
+    await page.reload();
+    await ready(page);
 
-    await page.getByRole("button", { name: "Filter by tag" }).click();
-    await page.getByRole("menuitemcheckbox", { name: "Work" }).click();
+    await page.getByRole("button", { name: "Filter by category" }).click();
+    await page.getByRole("menuitemradio", { name: /Work/ }).click();
     await page.keyboard.press("Escape");
 
     const today = `#list${DAY()}`;
@@ -526,7 +515,7 @@ test.describe("Filter by tag", () => {
     await pointerDrag(page, from, to);
 
     await expect(page.locator(tomorrow).getByText("alpha", { exact: true })).toBeVisible();
-    // Compare task text only: the row also renders priority and tag chips.
+    // Compare task text only: the row also renders priority and category chips.
     await expect
       .poll(() => page.locator(today).locator("[data-dragrow]").evaluateAll(
         (nodes) => nodes.map((node) => node.querySelector("span.min-w-0")?.textContent?.trim() ?? "")
@@ -535,14 +524,16 @@ test.describe("Filter by tag", () => {
   });
 });
 
-test("searches by tag and opens the real task", async ({ page }) => {
-  await addTask(page, "ship the release");
-  const overlay = await hoverOverlay(page, "ship the release");
-  await overlay.locator("button").nth(1).click();
-  const tagInput = page.getByPlaceholder("Add tag");
-  await tagInput.fill("Work");
-  await tagInput.press("Enter");
-  await page.keyboard.press("Escape");
+test("searches by category name and opens the real task", async ({ page }) => {
+  await page.evaluate((value) => localStorage.setItem("vertea.browser", value), JSON.stringify({
+    config: { ...config(), firstTimeOpen: false },
+    lists: { [DAY()]: [{ ...recurringTask("ship the release"), repeatingEvent: null, category: "c1" }] },
+    customLists: [],
+    categories: [{ id: "c1", name: "Work", color: "#06b6d4", emoji: "", position: 0 }],
+    repeatingEvents: {}, eventDates: {}
+  }));
+  await page.reload();
+  await ready(page);
 
   await page.keyboard.press("Control+k");
   await page.getByPlaceholder("Search tasks").fill("work");
@@ -552,41 +543,69 @@ test("searches by tag and opens the real task", async ({ page }) => {
   await expect(page.locator("[data-todo-title]")).toContainText("ship the release");
 });
 
-test("re-typing a tag the recurring task already has keeps it in its series", async ({ page }) => {
-  await page.evaluate(
-    (value) => localStorage.setItem("vertea.browser", value),
-    JSON.stringify({
-      config: { ...config(), firstTimeOpen: false },
-      lists: {},
-      customLists: [],
-      repeatingEvents: { ev1: recurringEvent },
-      eventDates: {}
-    })
-  );
+test("edits a recurring series through the task dialog and updates tomorrow", async ({ page }) => {
+  await page.evaluate((value) => localStorage.setItem("vertea.browser", value), JSON.stringify({
+    config: { ...config(), firstTimeOpen: false }, lists: {}, customLists: [],
+    categories: [{ id: "c1", name: "Work", color: "#06b6d4", emoji: "💼", position: 0 }],
+    repeatingEvents: { ev1: recurringEvent }, eventDates: {}
+  }));
   await page.reload();
   await ready(page);
 
-  // The generated instance carries the series tag.
-  const row = page.locator(`#list${DAY()}`).locator("[data-dragrow]", { hasText: "Daily standup" });
-  await expect(row.locator("[data-tag-chip]")).toHaveText(["Team"]);
-  const overlay = await hoverOverlay(page, "Daily standup");
-  await overlay.locator("button").nth(1).click();
-
-  // Re-entering the same tag in different case is a no-op: `addTag` dedupes it,
-  // so it must not detach the instance from its series.
-  const tagInput = page.getByPlaceholder("Add tag");
-  await tagInput.fill("team");
-  await tagInput.press("Enter");
-  await expect(page.locator("[data-tag-edit-chip]")).toHaveText(["Team"]);
+  await page.getByTitle("Recurring tasks").click();
+  await page.getByRole("button", { name: "Edit Daily standup" }).click();
+  // The title is a label until double-clicked, then it becomes an input.
+  await page.locator("[data-todo-title]").dblclick();
+  const title = page.locator("[data-todo-title-input]");
+  await title.fill("Daily sync");
+  await title.press("Enter");
+  await page.getByRole("combobox", { name: "Priority" }).selectOption({ label: "High priority" });
+  // Options render as `emoji + name`, so select the id rather than the label.
+  await page.getByRole("combobox", { name: "Category" }).selectOption("c1");
   await page.keyboard.press("Escape");
 
-  // The series link is persisted, not rendered: read it back from storage.
-  const linked = await page.evaluate((day) => {
+  // Tomorrow's generated instance already exists and must follow the edit.
+  const tomorrow = () => page.locator(`#list${DAY(1)}`).locator("[data-dragrow]", { hasText: "Daily sync" });
+  await expect(tomorrow()).toHaveCount(1);
+  await expect(tomorrow().locator("[data-priority]")).toHaveAttribute("data-priority", "3");
+  await expect(tomorrow().locator("[data-category-chip]")).toHaveText("💼 Work");
+});
+
+test("a series edit keeps a subtask already ticked on an existing instance", async ({ page }) => {
+  const template = {
+    ...recurringTask("Daily standup"),
+    subTaskList: [{ text: "check mail", checked: false }]
+  };
+  const instance = {
+    ...recurringTask("Daily standup"),
+    id: 991,
+    subTaskList: [{ text: "check mail", checked: true }]
+  };
+  await page.evaluate((value) => localStorage.setItem("vertea.browser", value), JSON.stringify({
+    config: { ...config(), firstTimeOpen: false },
+    lists: { [DAY(1)]: [instance] },
+    customLists: [],
+    categories: [],
+    repeatingEvents: { ev1: { ...recurringEvent, data: template } },
+    eventDates: { [DAY(1)]: { ev1: true } }
+  }));
+  await page.reload();
+  await ready(page);
+
+  await page.getByTitle("Recurring tasks").click();
+  await page.getByRole("button", { name: "Edit Daily standup" }).click();
+  await page.getByPlaceholder("Add Subtask").fill("take notes");
+  await page.getByPlaceholder("Add Subtask").press("Enter");
+  await page.keyboard.press("Escape");
+
+  // The template gained a subtask; the already-generated instance keeps its tick
+  // on the first one and gains the new one unchecked.
+  const stored = await page.evaluate((day) => {
     const raw = JSON.parse(localStorage.getItem("vertea.browser") as string);
-    const task = (raw.lists[day] as { text: string; repeatingEvent: string | null }[]).find(
-      (candidate) => candidate.text === "Daily standup"
-    );
-    return task?.repeatingEvent ?? null;
-  }, DAY() as unknown as string);
-  expect(linked).toBe("ev1");
+    return (raw.lists[day] as { text: string; subTaskList: { text: string; checked: boolean }[] }[])[0];
+  }, DAY(1) as unknown as string);
+  expect(stored.subTaskList.map((sub) => [sub.text, sub.checked])).toEqual([
+    ["check mail", true],
+    ["take notes", false]
+  ]);
 });

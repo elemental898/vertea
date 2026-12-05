@@ -12,10 +12,9 @@ import { PhBell, PhBellSlash, PhClipboard, PhCopy, PhDotsThreeVertical, PhPlusSq
 import BaseModal from "../components/BaseModal.vue";
 import ConfirmModal from "../components/ConfirmModal.vue";
 import TimePicker from "./toDoModal/TimePicker.vue";
-import ColorPicker from "./toDoModal/ColorPicker.vue";
+import CategoryPicker from "./toDoModal/CategoryPicker.vue";
 import RepeatingEventEditor from "./toDoModal/RepeatingEventEditor.vue";
 import DescriptionTextarea from "./toDoModal/DescriptionTextarea.vue";
-import TagEditor from "./toDoModal/TagEditor.vue";
 import PriorityPicker from "./toDoModal/PriorityPicker.vue";
 import type { SubTask, Task } from "../types";
 import { nextTaskId } from "../types";
@@ -33,7 +32,7 @@ import {
   selectedDates,
   todoLists
 } from "../stores/todoLists";
-import { deleteRepeatingEvent, generateInstances, rebuildDateCache, removeGeneratedInstances } from "../stores/repeating";
+import { applySeriesTemplate, deleteRepeatingEvent, generateInstances, rebuildDateCache, removeGeneratedInstances, repeatingEvents } from "../stores/repeating";
 import { dateToInputValue, formatTime, inputValueToId, isDayList } from "../lib/date";
 import { reorderTasksList } from "../lib/tasks";
 import { refreshDayNotifications } from "../lib/notifications";
@@ -49,6 +48,9 @@ const titleInput = ref<HTMLInputElement | null>(null);
 const newSubTask = ref("");
 const removeRepeatingOpen = ref(false);
 const subTaskEdit = ref<number | null>(null);
+const seriesId = ref<string | null>(null);
+/** A series has no list of its own, so the date/list controls and row actions hide. */
+const seriesMode = computed(() => seriesId.value !== null);
 
 watch(
   selectedTodo,
@@ -57,17 +59,28 @@ watch(
     const task = selection.toDo;
     task.desc ??= "";
     task.subTaskList ??= [];
-    task.color ??= "none";
-    task.tags ??= [];
+    task.category ??= null;
     task.priority ??= 0;
     task.time ??= null;
     task.alarm ??= false;
     task.repeatingEvent ??= null;
     todo.value = task;
     index.value = selection.index;
+    // Editing a series edits its template, not one day's copy: the echo is a
+    // clone with no list and no series link of its own.
+    seriesId.value = selection.seriesId ?? null;
+    if (seriesId.value) {
+      const event = repeatingEvents[seriesId.value];
+      const template: Task = event ? JSON.parse(JSON.stringify(event.data)) : JSON.parse(JSON.stringify(task));
+      template.listId = "";
+      template.repeatingEvent = null;
+      template.category ??= null;
+      todo.value = template;
+    }
   },
   { immediate: true }
 );
+
 
 const list = computed(() => (todo.value ? (todoLists[todo.value.listId] ?? []) : []));
 const showingCalendar = computed(() => (todo.value ? isDayList(todo.value.listId) : true));
@@ -85,6 +98,10 @@ const titleText = computed(() => (todo.value ? linkify(todo.value.text) : ""));
 
 async function updateTodo(resetRepeating = true) {
   if (!todo.value) return;
+  if (seriesId.value) {
+    await applySeriesTemplate(seriesId.value, todo.value);
+    return;
+  }
   if (resetRepeating) todo.value.repeatingEvent = null;
   await saveList(todo.value.listId);
   refreshDayNotifications(todo.value.listId);
@@ -228,15 +245,9 @@ function changeAlarm() {
   void updateTodo();
 }
 
-function changeColor(color: string) {
+function changeCategory(category: string | null) {
   if (!todo.value) return;
-  todo.value.color = color;
-  void updateTodo();
-}
-
-function changeTags(tags: string[]) {
-  if (!todo.value) return;
-  todo.value.tags = tags;
+  todo.value.category = category;
   void updateTodo();
 }
 
@@ -291,9 +302,13 @@ async function copy() {
 }
 
 async function removeAllRepeating() {
-  if (!todo.value?.repeatingEvent) return;
-  await deleteRepeatingEvent(todo.value.repeatingEvent);
-  for (const date of selectedDates.value) await removeGeneratedInstances(date);
+  const id = seriesId.value ?? todo.value?.repeatingEvent;
+  if (!id) return;
+  await deleteRepeatingEvent(id);
+  // A series opened from the recurring list covers every loaded day, not just
+  // the selected ones.
+  const dates = seriesMode.value ? Object.keys(todoLists) : selectedDates.value;
+  for (const date of dates) await removeGeneratedInstances(date);
   rebuildDateCache();
   removeRepeatingOpen.value = false;
   modalOpen.todo = false;
@@ -310,8 +325,9 @@ async function removeAllRepeating() {
   >
     <template #header>
       <div class="flex min-w-0 flex-1 items-center gap-2 text-sm">
+        <span v-if="seriesMode" class="truncate opacity-70">{{ $t("categories.series") }}</span>
         <input
-          v-if="showingCalendar"
+          v-else-if="showingCalendar"
           v-model="dateValue"
           type="date"
           class="rounded border border-transparent bg-transparent px-1 py-1 hover:border-border dark:hover:border-border-dark"
@@ -337,12 +353,12 @@ async function removeAllRepeating() {
           <PhBellSlash v-else :size="18" />
         </button>
         <RepeatingEventEditor
-          v-if="showingCalendar"
+          v-if="showingCalendar && !seriesMode"
           :repeating-event="todo.repeatingEvent"
           :todo="todo"
           @repeating-event-selected="changeRepeating"
         />
-        <ColorPicker :color="todo.color" @color-selected="changeColor" />
+        <CategoryPicker :category="todo.category" @change="changeCategory" />
         <DropdownMenuRoot>
           <DropdownMenuTrigger as-child>
             <button type="button" class="rounded p-2 hover:bg-black/5 dark:hover:bg-white/10">
@@ -357,15 +373,15 @@ async function removeAllRepeating() {
               <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="copy">
                 <PhClipboard /> {{ $t("donate.copy") }}
               </DropdownMenuItem>
-              <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="duplicate">
+              <DropdownMenuItem v-if="!seriesMode" class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="duplicate">
                 <PhCopy /> {{ $t("todoDetails.duplicate") }}
               </DropdownMenuItem>
               <DropdownMenuSeparator class="my-1 h-px bg-border dark:bg-border-dark" />
-              <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-red-600 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="remove">
+              <DropdownMenuItem v-if="!seriesMode" class="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-red-600 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="remove">
                 <PhTrash /> {{ $t("ui.remove") }}
               </DropdownMenuItem>
               <DropdownMenuItem
-                v-if="todo.repeatingEvent"
+                v-if="seriesMode || todo.repeatingEvent"
                 class="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-red-600 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10"
                 @select="removeRepeatingOpen = true"
               >
@@ -379,7 +395,7 @@ async function removeAllRepeating() {
 
     <div class="px-4 py-3">
       <div class="flex items-start gap-3">
-        <input v-model="todo.checked" type="checkbox" class="mt-1.5 h-5 w-5" @change="checkTodo" />
+        <input v-if="!seriesMode" v-model="todo.checked" type="checkbox" class="mt-1.5 h-5 w-5" @change="checkTodo" />
         <div class="min-w-0 flex-1">
           <label
             v-if="!editingTitle"
@@ -441,7 +457,6 @@ async function removeAllRepeating() {
         </li>
       </ul>
 
-      <TagEditor :tags="todo.tags" @change="changeTags" />
       <PriorityPicker :priority="todo.priority" @change="changePriority" />
     </div>
   </BaseModal>

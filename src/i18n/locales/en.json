@@ -183,7 +183,8 @@
     "search": "Search",
     "searchPlaceholder": "Search tasks",
     "noResults": "No matching tasks",
-    "searchHint": "Type at least two characters"
+    "searchHint": "Type at least two characters",
+    "edit": "Edit"
   },
   "todoDetails": {
     "taskTitle": "Task title",
@@ -233,5 +234,22 @@
     "priority1": "Low priority",
     "priority2": "Medium priority",
     "priority3": "High priority"
+  },
+  "categories": {
+    "category": "Category",
+    "filter": "Filter by category",
+    "clearFilter": "Clear filter",
+    "noCategory": "No category",
+    "newCategory": "New category…",
+    "newCategoryPlaceholder": "New category",
+    "duplicateCategory": "That name is already in use",
+    "unknown": "Category",
+    "manage": "Categories",
+    "addCategory": "Add category",
+    "namePlaceholder": "Category name",
+    "emojiPlaceholder": "Emoji",
+    "remove": "Remove category",
+    "empty": "No categories yet. Add one to group tasks across all lists.",
+    "series": "Recurring series"
   }
 }

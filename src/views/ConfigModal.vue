@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref } from "vue";
-import { PhBell, PhCloudArrowDown, PhCloudArrowUp, PhEye, PhGlobe, PhChartPie, PhPlay, PhShuffle, PhSliders, PhXCircle } from "@phosphor-icons/vue";
+import { PhBell, PhCloudArrowDown, PhCloudArrowUp, PhEye, PhGlobe, PhChartPie, PhPlay, PhShuffle, PhSliders, PhTag, PhXCircle } from "@phosphor-icons/vue";
+import CategoriesTab from "./config/CategoriesTab.vue";
 import BaseModal from "../components/BaseModal.vue";
 import ConfirmModal from "../components/ConfirmModal.vue";
 import type { Config } from "../types";
@@ -12,11 +13,12 @@ import { useI18n } from "vue-i18n";
 import { disable as disableAutostart, enable as enableAutostart } from "@tauri-apps/plugin-autostart";
 import { applyTrayIcon, syncTrayMenu } from "../lib/tray";
 
-type Tab = "general" | "behavior" | "display" | "notifications" | "data" | "language";
+type Tab = "general" | "categories" | "behavior" | "display" | "notifications" | "data" | "language";
 const tab = ref<Tab>("general");
 const clearOpen = ref(false);
 const tabs: { id: Tab; label: string; icon: unknown }[] = [
   { id: "general", label: "settings.general", icon: PhSliders },
+  { id: "categories", label: "categories.manage", icon: PhTag },
   { id: "behavior", label: "settings.behavior", icon: PhShuffle },
   { id: "display", label: "settings.display", icon: PhEye },
   { id: "notifications", label: "settings.notifications", icon: PhBell },
@@ -135,6 +137,10 @@ function play() {
             <span>{{ $t("settings.reportErrors") }}</span>
             <input type="checkbox" class="h-4 w-4" :checked="config.reportErrors" @change="set('reportErrors', ($event.target as HTMLInputElement).checked)" />
           </label>
+        </template>
+
+        <template v-else-if="tab === 'categories'">
+          <CategoriesTab />
         </template>
 
         <template v-else-if="tab === 'behavior'">

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { browserBackend, db } from "../../src/lib/db";
-import { newTask, type SearchHit } from "../../src/types";
+import { newTask, type Category, type SearchHit, type Task } from "../../src/types";
 
 describe("browser persistence backend", () => {
   beforeEach(() => localStorage.clear());
@@ -49,34 +49,64 @@ describe("browser persistence backend", () => {
     expect(await db.loadEventDates("20261205")).toEqual({ e1: true });
   });
 
+  it("round-trips categories and detaches tasks whose category vanishes", () => {
+    localStorage.setItem("vertea.browser", JSON.stringify({
+      config: null,
+      lists: { "20261205": [{ ...newTask("20261205", "wears c1"), category: "c1" }] },
+      customLists: [], categories: [], repeatingEvents: {}, eventDates: {}
+    }));
+    browserBackend.call<void>("save_categories", {
+      categories: [
+        { id: "c1", name: "Work", color: "#06b6d4", emoji: "💼", position: 0 },
+        { id: "c2", name: "Home", color: "#77e785", emoji: "", position: 1 }
+      ]
+    });
+    expect(browserBackend.call<Category[]>("get_categories")).toEqual([
+      { id: "c1", name: "Work", color: "#06b6d4", emoji: "💼", position: 0 },
+      { id: "c2", name: "Home", color: "#77e785", emoji: "", position: 1 }
+    ]);
+    expect(browserBackend.call<Task[]>("load_list", { listId: "20261205" })[0].category).toBe("c1");
+
+    browserBackend.call<void>("save_categories", {
+      categories: [{ id: "c2", name: "Home", color: "#77e785", emoji: "", position: 0 }]
+    });
+    expect(browserBackend.call<Task[]>("load_list", { listId: "20261205" })[0].category).toBeNull();
+  });
+
   it("rejects backups without config", () => {
     expect(() => browserBackend.importJson(JSON.stringify({ todoLists: {} }))).toThrow("Invalid backup file");
   });
 
-  it("searches text, description, tags and subtasks in the browser backend", () => {
+  it("searches text, description, category names and subtasks in the browser backend", () => {
     localStorage.setItem("vertea.browser", JSON.stringify({
       config: null,
       lists: {
         "20261205": [
-          { ...newTask("20261205", "Buy Milk"), desc: "", tags: [] },
-          { ...newTask("20261205", "ship it"), tags: ["Work"] },
+          { ...newTask("20261205", "Buy Milk"), desc: "" },
+          { ...newTask("20261205", "ship it"), category: "c1" },
           { ...newTask("20261205", "second"), subTaskList: [{ text: "needle", checked: false }] },
-          { ...newTask("20261205", "quoted"), tags: ['a"b'] },
-          { ...newTask("20261205", "accented"), tags: ["Épico"] }
+          { ...newTask("20261205", "accented"), category: "c2" },
+          { ...newTask("20261205", "orphan"), category: "gone" }
         ]
       },
-      customLists: [], repeatingEvents: {}, eventDates: {}
+      customLists: [],
+      categories: [
+        { id: "c1", name: "Work", color: "#06b6d4", emoji: "", position: 0 },
+        { id: "c2", name: "Épico", color: "#f97316", emoji: "", position: 1 }
+      ],
+      repeatingEvents: {}, eventDates: {}
     }));
     expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "milk" })).toEqual([
       { listId: "20261205", index: 0, text: "Buy Milk", checked: false }
     ]);
-    // Same contract as Rust: tags match by their real text, and case folding is
+    // Same contract as Rust: a category name matches, and case folding is
     // Unicode-wide on both sides.
     expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "WORK" })[0].text).toBe("ship it");
-    expect(browserBackend.call<SearchHit[]>("search_tasks", { query: 'a"b' })[0].text).toBe("quoted");
     expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "épico" })[0].text).toBe("accented");
+    // A task pointing at a category that no longer exists must not match.
+    expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "gone" })).toEqual([]);
     expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "needle" })[0].text).toBe("second");
-    // An untagged task must not match the empty tag list.
+    // No task ever matched the literal text of an empty tag list.
     expect(browserBackend.call<SearchHit[]>("search_tasks", { query: "[]" })).toEqual([]);
     // The palette applies a 2-character floor; the backend matches any non-empty
     // query, because a lone `%` is a legitimate literal search.

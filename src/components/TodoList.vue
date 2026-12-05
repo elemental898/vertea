@@ -7,8 +7,8 @@ import { generateInstances, loadGeneratedByDate, removeGeneratedInstances } from
 import { newTask } from "../types";
 import { isBeforeToday } from "../lib/date";
 import { dragState, isPlaceholderTask } from "../lib/dragSort";
-import { matchesTags } from "../lib/tags";
-import { activeTags } from "../stores/ui";
+import { matchesCategory } from "../lib/categories";
+import { activeCategory } from "../stores/ui";
 import TodoItem from "./TodoItem.vue";
 import ListHeader from "./ListHeader.vue";
 import { refreshDayNotifications } from "../lib/notifications";
@@ -54,7 +54,7 @@ function keyOf(task: Task): string {
   return isPlaceholderTask(task) ? "placeholder" : String(task.id ?? task.text);
 }
 
-const dimmed = (task: Task) => !matchesTags(task, activeTags.value);
+const dimmed = (task: Task) => !matchesCategory(task, activeCategory.value);
 </script>
 
 <template>

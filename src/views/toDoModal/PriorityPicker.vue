@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PRIORITY_COLORS, PRIORITY_LEVELS } from "../../lib/tags";
+import { PRIORITY_COLORS, PRIORITY_LEVELS } from "../../lib/priority";
 
 defineProps<{ priority: number }>();
 const emit = defineEmits<{ change: [priority: number] }>();

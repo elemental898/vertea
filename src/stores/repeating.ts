@@ -78,6 +78,52 @@ export async function removeGeneratedInstances(listId: string): Promise<void> {
   if (changed) await saveList(listId);
 }
 
+/**
+ * Apply an edited template to a series and to every instance still ahead of it.
+ *
+ * Subtasks merge by position: each existing instance keeps its own `checked`
+ * flags (task and per-subtask) so syncing tomorrow's row cannot silently undo
+ * progress already made today. Past instances are left alone.
+ */
+export async function applySeriesTemplate(id: string, template: Task): Promise<void> {
+  const event = repeatingEvents[id];
+  if (!event) return;
+  const today = new Date().toISOString().slice(0, 10).replaceAll("-", "");
+  const clean: Task = JSON.parse(JSON.stringify(template));
+  clean.listId = "";
+  clean.category = template.category ?? null;
+
+  const merged = JSON.parse(JSON.stringify(clean));
+  for (const sub of merged.subTaskList) sub.checked = false;
+  await saveRepeatingEvent({ ...event, data: merged });
+
+  const dates = Object.keys(todoLists).sort();
+  for (const date of dates) {
+    if (date < today) continue;
+    const list = todoLists[date];
+    for (const task of list) {
+      if (task.repeatingEvent !== id) continue;
+      task.text = clean.text;
+      task.desc = clean.desc;
+      task.priority = clean.priority;
+      task.category = clean.category;
+      task.time = clean.time;
+      task.alarm = clean.alarm;
+      mergeSubtasks(task, clean);
+    }
+    await saveList(date);
+  }
+}
+
+/** Positional merge: keep the instance's own tick state, take the template's text. */
+function mergeSubtasks(task: Task, template: Task): void {
+  const previous = task.subTaskList ?? [];
+  task.subTaskList = template.subTaskList.map((sub, index) => ({
+    text: sub.text,
+    checked: previous[index]?.checked ?? false
+  }));
+}
+
 export async function saveRepeatingEvent(event: RepeatingEvent): Promise<void> {
   repeatingEvents[event.id] = event;
   await db.saveRepeatingEvent(JSON.parse(JSON.stringify(event)));

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
 import { PhCheckCircle, PhCircle } from "@phosphor-icons/vue";
-import { PRIORITY_COLORS } from "../lib/tags";
+import { PRIORITY_COLORS } from "../lib/priority";
 import type { Task } from "../types";
 import { activeTodo } from "../stores/ui";
 import { config } from "../stores/config";
@@ -10,12 +10,14 @@ import { beginTaskDrag, dragState, isPlaceholderTask } from "../lib/dragSort";
 import { refreshDayNotifications } from "../lib/notifications";
 import { formatTime } from "../lib/date";
 import { linkify } from "../lib/markdown";
+import { categoryById } from "../stores/categories";
 
 const props = defineProps<{ task: Task; index: number; listId: string }>();
 const editing = ref(false);
 const text = ref(props.task.text);
 const input = ref<HTMLInputElement | null>(null);
 const container = ref<HTMLElement | null>(null);
+const category = computed(() => categoryById(props.task.category));
 let clickTimer: ReturnType<typeof setTimeout> | null = null;
 let hoverTimer: number | null = null;
 let suppressClick = false;
@@ -143,14 +145,15 @@ const timeLabel = computed(() => formatTime(props.task.time, config.language));
       <div v-if="!editing" class="flex min-h-[26px] items-start px-2 py-0.5 text-sm leading-5">
         <span class="flex min-w-0 flex-1 items-start gap-1">
           <PhCheckCircle
-            v-if="task.color !== 'none'"
+            v-if="category"
+            data-category-dot="on"
             :size="12"
             weight="fill"
-            :color="task.color"
+            :color="category.color"
             class="mt-1 shrink-0"
             :class="task.checked ? 'opacity-70' : ''"
           />
-          <PhCircle v-else :size="12" class="mt-1 shrink-0 opacity-60" />
+          <PhCircle v-else data-category-dot="none" :size="12" class="mt-1 shrink-0 opacity-60" />
           <span
             class="min-w-0 cursor-default"
             :class="task.checked ? 'text-gray-400 line-through dark:text-gray-500' : ''"
@@ -166,11 +169,11 @@ const timeLabel = computed(() => formatTime(props.task.time, config.language));
           :title="$t(`tags.priority${task.priority}`)"
         />
         <span
-          v-for="tag in task.tags"
-          :key="tag"
-          data-tag-chip
+          v-if="category"
+          data-category-chip
           class="pointer-events-none ml-1 shrink-0 rounded bg-black/5 px-1 text-[10px] leading-4 whitespace-nowrap opacity-70 dark:bg-white/10"
-        >{{ tag }}</span>
+          :style="{ color: category.color }"
+        >{{ [category.emoji, category.name].filter(Boolean).join(" ") }}</span>
         <span v-if="timeLabel" class="ml-2 flex shrink-0 items-center gap-1 text-xs opacity-60">
           {{ timeLabel }}
           <span v-if="config.notificationIndicator && task.alarm" class="inline-block h-1.5 w-1.5 rounded-full bg-red-500" />

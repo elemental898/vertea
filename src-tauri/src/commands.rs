@@ -7,7 +7,7 @@ use tauri::{
 };
 
 use crate::db::Db;
-use crate::models::{CustomList, RepeatingEvent, SearchHit, Task};
+use crate::models::{Category, CustomList, RepeatingEvent, SearchHit, Task};
 
 type CmdResult<T> = Result<T, String>;
 
@@ -58,6 +58,16 @@ pub fn get_custom_lists(db: State<'_, Db>) -> CmdResult<Vec<CustomList>> {
 #[tauri::command]
 pub fn save_custom_lists(db: State<'_, Db>, lists: Vec<CustomList>) -> CmdResult<()> {
     db.save_custom_lists(&lists).map_err(err)
+}
+
+#[tauri::command]
+pub fn get_categories(db: State<'_, Db>) -> CmdResult<Vec<Category>> {
+    db.get_categories().map_err(err)
+}
+
+#[tauri::command]
+pub fn save_categories(db: State<'_, Db>, categories: Vec<Category>) -> CmdResult<()> {
+    db.save_categories(&categories).map_err(err)
 }
 
 #[tauri::command]

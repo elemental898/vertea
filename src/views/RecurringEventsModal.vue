@@ -3,7 +3,7 @@ import { computed, ref } from "vue";
 import { PhTrash } from "@phosphor-icons/vue";
 import BaseModal from "../components/BaseModal.vue";
 import ConfirmModal from "../components/ConfirmModal.vue";
-import { modalOpen, pushToast } from "../stores/ui";
+import { modalOpen, pushToast, selectedTodo } from "../stores/ui";
 import { config } from "../stores/config";
 import { deleteRepeatingEvent, rebuildDateCache, removeGeneratedInstances, repeatingEvents } from "../stores/repeating";
 import { selectedDates } from "../stores/todoLists";
@@ -18,6 +18,14 @@ const locale = computed(() => config.language.replace("_", "-"));
 const tasks = computed(() =>
   Object.values(repeatingEvents).filter((event) => filter.value === "all" || filter.value === event.type)
 );
+
+function edit(id: string) {
+  const event = repeatingEvents[id];
+  if (!event) return;
+  selectedTodo.value = { toDo: event.data, index: 0, seriesId: id };
+  modalOpen.recurring = false;
+  modalOpen.todo = true;
+}
 
 async function confirmRemove() {
   if (!removeId.value) return;
@@ -57,7 +65,11 @@ async function confirmRemove() {
         </thead>
         <tbody>
           <tr v-for="task in tasks" :key="task.id" class="border-b border-border hover:bg-black/5 dark:border-border-dark dark:hover:bg-white/5">
-            <td class="py-2 pr-2">{{ task.data.text }}</td>
+            <td class="py-2 pr-2">
+              <button type="button" class="text-left hover:underline" :aria-label="`${$t('ui.edit')} ${task.data.text}`" @click="edit(task.id)">
+                {{ task.data.text }}
+              </button>
+            </td>
             <td class="py-2 pr-2 opacity-70">{{ describeFrequency(task, t, locale) }}</td>
             <td class="py-2 text-right">
               <button type="button" class="rounded p-1 text-gray-500 hover:text-red-600" @click="removeId = task.id">
