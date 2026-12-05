@@ -53,28 +53,28 @@ export const CUES: Record<Cue, Note[]> = {
   // their length so the motion glides instead of stepping. The only cue that
   // rises, and the loudest, because completing is the moment worth marking.
   complete: [
-    { freq: 392, at: 0, dur: 0.9, gain: 0.5531, partials: 3, pan: -0.14 },
-    { freq: 523.25, at: 0.11, dur: 1.0, gain: 0.3832, partials: 2, pan: 0.14 }
+    { freq: 392, at: 0, dur: 0.9, gain: 0.3319, partials: 3, pan: -0.14 },
+    { freq: 523.25, at: 0.11, dur: 1.0, gain: 0.2299, partials: 2, pan: 0.14 }
   ],
   // The mirror image, quieter and unresolved: a falling semitone that never
   // lands on the tonic. Undoing a completion should not feel rewarded.
   uncomplete: [
-    { freq: 293.66, at: 0, dur: 0.55, gain: 0.2754, partials: 2, pan: 0 },
-    { freq: 261.63, at: 0.12, dur: 0.8, gain: 0.21, partials: 2, pan: 0 }
+    { freq: 293.66, at: 0, dur: 0.55, gain: 0.1652, partials: 2, pan: 0 },
+    { freq: 261.63, at: 0.12, dur: 0.8, gain: 0.126, partials: 2, pan: 0 }
   ],
   // Two octaves below complete: two low notes falling a fourth, wide apart and
   // slow. Final, dark, and unmistakably distinct from every higher cue.
   delete: [
-    { freq: 174.61, at: 0, dur: 0.7, gain: 0.3811, partials: 3, pan: -0.08 },
-    { freq: 130.81, at: 0.16, dur: 0.95, gain: 0.342, partials: 2, pan: 0.08 }
+    { freq: 174.61, at: 0, dur: 0.7, gain: 0.2287, partials: 3, pan: -0.08 },
+    { freq: 130.81, at: 0.16, dur: 0.95, gain: 0.2052, partials: 2, pan: 0.08 }
   ],
   // Ambient by design and the quietest cue: a single soft low note with a long
   // tail. It confirms a drop without asking for attention. There is no rate
   // limit — it plays on every single drop.
-  reorder: [{ freq: 220, at: 0, dur: 0.5, gain: 0.2021, partials: 2, pan: 0 }],
+  reorder: [{ freq: 220, at: 0, dur: 0.5, gain: 0.1213, partials: 2, pan: 0 }],
   // A single soft note a fourth below complete's tonic: creation is immediate,
   // so it needs no motion, but it stays a mallet rather than a beep.
-  add: [{ freq: 349.23, at: 0, dur: 0.7, gain: 0.2857, partials: 2, pan: 0 }]
+  add: [{ freq: 349.23, at: 0, dur: 0.7, gain: 0.1714, partials: 2, pan: 0 }]
 };
 
 let context: AudioContext | null = null;

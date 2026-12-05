@@ -693,10 +693,12 @@ test("interface cues are dark, soft and loud enough", async ({ page }) => {
   });
   const names = Object.keys(cues);
 
-  // Every cue clears a laptop's noise floor and none is startling.
+  // Every cue clears a laptop's noise floor and none is startling. The whole
+  // set sits near standard system-UI level (about -12 dBFS); a drag landing is
+  // deliberately the quietest thing in the app.
   for (const name of names) {
-    expect(cues[name].peakDb, `${name} too quiet`).toBeGreaterThan(-17);
-    expect(cues[name].peakDb, `${name} too loud`).toBeLessThan(-4);
+    expect(cues[name].peakDb, `${name} too quiet`).toBeGreaterThan(-21);
+    expect(cues[name].peakDb, `${name} too loud`).toBeLessThan(-8);
   }
 
   // Intensity stays in a narrow band: loudness is the main cause of annoyance,
