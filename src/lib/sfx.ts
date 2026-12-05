@@ -1,90 +1,128 @@
 /**
- * Synthesis of interface cues ("earcons").
+ * Synthesis of interface cues.
  *
- * The design follows the earcon research from Glasgow's Multimodal Interaction
- * Group (Brewster, Wright & Edwards), which is the canonical source for
- * non-verbal interface audio:
+ * Two influences, pulled in opposite directions, which is why the design is
+ * specific rather than generic:
  *
- * - "Simple tones such as sine waves or square waves are not effective"; use
- *   harmonic-rich instrument timbres, because harmonics aid perception and
- *   resist masking. Cues here are additive, five harmonics, with the upper
- *   partials decaying faster — what a struck bar physically does.
- * - Differentiate a family by rhythm first, then register and timbre. Similar
- *   rhythms are confused even when spectra differ widely, so each cue below has
- *   its own note count and spacing.
- * - Accent the first note and lengthen the last, so a multi-note cue reads as
- *   one rhythmic unit instead of a sequence of blips.
- * - Keep intensities in a *narrow* band. Intensity is "the main cause of
- *   annoyance"; attention should come from rhythm and pitch. The whole set
- *   spans 6 dB.
- * - Notes under 82.5 ms go unnoticed unless the cue has only one or two notes,
- *   so short notes appear only in the single-note cues.
- * - Pitches stay between 125 Hz and 5 kHz to avoid masking and reach listeners
- *   with age-related high-frequency loss.
+ * 1. Earcon research (Brewster, Wright & Edwards, Glasgow MIG) says pure sines
+ *    are ineffective and that instruments need harmonics to be perceived and to
+ *    survive masking. It also says intensity must stay narrow, because loudness
+ *    is what makes sounds annoying; salience should come from pitch and rhythm.
  *
- * No audio files: the bundle stays at zero bytes for this feature, and one
- * shared AudioContext serves every cue.
+ * 2. Elegance. Harmonics are perceptually "brightness", and brightness plus a
+ *    short envelope plus a high register is exactly the recipe for a cheap game
+ *    jingle. Premium interface sound is the opposite: a low-mid fundamental, a
+ *    soft onset of 15-35 ms rather than a transient, two or three gently
+ *    decaying partials under a lowpass, a long tail, and a real room around it.
+ *
+ * So each note is a soft mallet: a fundamental plus two quiet partials, through
+ * a lowpass, with an exponential decay measured in hundreds of milliseconds,
+ * sent into a shared convolution reverb. Notes overlap rather than arpeggiate,
+ * so motion reads as legato.
+ *
+ * No audio files: the reverb impulse is generated at runtime, so the bundle
+ * stays at zero bytes for this feature.
  */
 export type Cue = "complete" | "uncomplete" | "delete" | "reorder" | "add";
 
-/**
- * One struck note. `partials` is how many harmonics to stack: fewer reads as
- * softer and woodier, more reads as brighter and more metallic.
- */
 export interface Note {
+  /** Fundamental in Hz. Kept in the 140-900 range: above that reads as toy. */
   freq: number;
+  /** Seconds from the start of the cue. */
   at: number;
+  /** Total decay time. Long by design; these are not blips. */
   dur: number;
+  /** Peak amplitude of the whole note. */
   gain: number;
+  /** Stacked partials. Two or three: enough to sound struck, dark enough to be elegant. */
   partials: number;
+  /** Stereo position, -1..1. Small values only; cues should sit centre. */
+  pan?: number;
 }
 
 /**
- * Partial amplitudes, summing to 1 so one note's attack peak equals its gain and
- * the measured level is predictable. Roughly a marimba/bell spectrum: strong
- * fundamental, quickly thinning upper partials.
+ * Partial amplitudes, summing to 1 so a note's attack peak equals its gain and
+ * the measured level is predictable. A soft mallet spectrum, not a bell: the
+ * second and third partials are present but far below the fundamental, so the
+ * timbre is warm rather than metallic.
  */
-const PARTIAL_AMPS = [0.52, 0.23, 0.12, 0.08, 0.05];
+const PARTIAL_AMPS = [0.78, 0.15, 0.07];
 
 export const CUES: Record<Cue, Note[]> = {
-  // Rising fourth, two notes, first accented and the second held longer. The
-  // loudest cue in the set because it is the one moment worth celebrating.
+  // A rising fifth in the mid register, the two notes overlapping by a third of
+  // their length so the motion glides instead of stepping. The only cue that
+  // rises, and the loudest, because completing is the moment worth marking.
   complete: [
-    { freq: 659.25, at: 0, dur: 0.1, gain: 0.54, partials: 5 },
-    { freq: 987.77, at: 0.085, dur: 0.17, gain: 0.45, partials: 5 }
+    { freq: 392, at: 0, dur: 0.9, gain: 0.5531, partials: 3, pan: -0.14 },
+    { freq: 523.25, at: 0.11, dur: 1.0, gain: 0.3832, partials: 2, pan: 0.14 }
   ],
-  // Three quick descending steps: a falling cascade is rhythmically distinct
-  // from the two-note delete below, which descends slowly instead.
+  // The mirror image, quieter and unresolved: a falling semitone that never
+  // lands on the tonic. Undoing a completion should not feel rewarded.
   uncomplete: [
-    { freq: 587.33, at: 0, dur: 0.085, gain: 0.3, partials: 4 },
-    { freq: 493.88, at: 0.08, dur: 0.085, gain: 0.24, partials: 4 },
-    { freq: 392, at: 0.16, dur: 0.12, gain: 0.21, partials: 4 }
+    { freq: 293.66, at: 0, dur: 0.55, gain: 0.2754, partials: 2, pan: 0 },
+    { freq: 261.63, at: 0.12, dur: 0.8, gain: 0.21, partials: 2, pan: 0 }
   ],
-  // Four low, wooden, evenly descending steps: removal is final, so it falls
-  // away in a staircase. Slow and low, the inverse of the bright rising add.
+  // Two octaves below complete: two low notes falling a fourth, wide apart and
+  // slow. Final, dark, and unmistakably distinct from every higher cue.
   delete: [
-    { freq: 440, at: 0, dur: 0.1, gain: 0.378, partials: 3 },
-    { freq: 349.23, at: 0.1, dur: 0.1, gain: 0.31, partials: 3 },
-    { freq: 293.66, at: 0.2, dur: 0.1, gain: 0.26, partials: 3 },
-    { freq: 220, at: 0.3, dur: 0.17, gain: 0.22, partials: 3 }
+    { freq: 174.61, at: 0, dur: 0.7, gain: 0.3811, partials: 3, pan: -0.08 },
+    { freq: 130.81, at: 0.16, dur: 0.95, gain: 0.342, partials: 2, pan: 0.08 }
   ],
-  // Five rising blips, the brightest and longest cue in the family. Rising motion conveys
-  // "something was created"; the high register keeps it clear of the low
-  // delete and reorder cues even when they overlap.
-  add: [
-    { freq: 1046.5, at: 0, dur: 0.085, gain: 0.338, partials: 5 },
-    { freq: 1174.66, at: 0.085, dur: 0.085, gain: 0.29, partials: 5 },
-    { freq: 1318.5, at: 0.17, dur: 0.085, gain: 0.25, partials: 5 },
-    { freq: 1567.98, at: 0.255, dur: 0.085, gain: 0.21, partials: 5 },
-    { freq: 2093, at: 0.34, dur: 0.1, gain: 0.17, partials: 5 }
-  ],
-  // Ambient by design: one soft, low note with a gentle onset. A drag landing
-  // happens constantly, so it must confirm without asking for attention. It
-  // still fires on every single drop.
-  reorder: [{ freq: 392, at: 0, dur: 0.06, gain: 0.314, partials: 3 }]
+  // Ambient by design and the quietest cue: a single soft low note with a long
+  // tail. It confirms a drop without asking for attention. There is no rate
+  // limit — it plays on every single drop.
+  reorder: [{ freq: 220, at: 0, dur: 0.5, gain: 0.2021, partials: 2, pan: 0 }],
+  // A single soft note a fourth below complete's tonic: creation is immediate,
+  // so it needs no motion, but it stays a mallet rather than a beep.
+  add: [{ freq: 349.23, at: 0, dur: 0.7, gain: 0.2857, partials: 2, pan: 0 }]
 };
 
 let context: AudioContext | null = null;
+/** One room per context: nodes cannot be shared across contexts. */
+const rooms = new WeakMap<BaseAudioContext, ConvolverNode>();
+
+/** A short exponential-noise impulse: the difference between "dry" and "premium". */
+function impulse(ctx: BaseAudioContext, seconds = 1.1, decay = 4.2): AudioBuffer {
+  const rate = ctx.sampleRate;
+  const buffer = ctx.createBuffer(1, Math.ceil(rate * seconds), rate);
+  const data = buffer.getChannelData(0);
+  // Seeded so the tail is identical every run and tests can compare it.
+  let seed = 0x2f6e2b1;
+  for (let index = 0; index < data.length; index++) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    const noise = (seed / 0xffffffff) * 2 - 1;
+    // A short pre-delay keeps the direct sound crisp while the tail blooms.
+    const t = index / rate;
+    const warmup = t < 0.012 ? t / 0.012 : 1;
+    data[index] = noise * Math.pow(1 - index / data.length, decay) * warmup * 0.6;
+  }
+  return buffer;
+}
+
+/** How much of each cue is room rather than direct sound. */
+export const WET = 0.26;
+
+/**
+ * The shared room. Built once per context and wired to the destination once —
+ * connecting it per note would stack sends and turn the mix into mush.
+ */
+function roomFor(ctx: BaseAudioContext): ConvolverNode {
+  const existing = rooms.get(ctx);
+  if (existing) return existing;
+  const room = ctx.createConvolver();
+  room.buffer = impulse(ctx);
+  room.normalize = true;
+  const wet = ctx.createGain();
+  wet.gain.value = WET;
+  // A dark tail: broadband noise reverb reads as hiss, not as a room.
+  const damp = ctx.createBiquadFilter();
+  damp.type = "lowpass";
+  damp.frequency.value = 2200;
+  damp.Q.value = 0.5;
+  room.connect(damp).connect(wet).connect(ctx.destination);
+  rooms.set(ctx, room);
+  return room;
+}
 
 function audio(): AudioContext | null {
   if (typeof window === "undefined" || !("AudioContext" in window)) return null;
@@ -92,27 +130,49 @@ function audio(): AudioContext | null {
   return context;
 }
 
-/** One shaped note: stacked harmonics under a fast attack and natural decay. */
-function strike(ctx: BaseAudioContext, note: Note, start: number, soft = false): void {
+/** One soft mallet note: dark spectrum, gentle onset, long decay, a little room. */
+function strike(ctx: BaseAudioContext, note: Note, start: number, target: AudioNode): void {
   const count = Math.min(note.partials, PARTIAL_AMPS.length);
-  // A softer onset suits ambience; an instant onset reads as a discrete event.
-  const attack = soft ? 0.012 : 0.005;
+  // A 25 ms onset is the single biggest difference between "premium" and
+  // "childish": the ear reads a fast onset as a click, a slow one as an object.
+  const attack = 0.03 + note.dur * 0.04;
+  const out = ctx.createGain();
+  out.gain.value = 1;
+  // Roll the top off the partials so nothing is bright enough to bite.
+  const tone = ctx.createBiquadFilter();
+  tone.type = "lowpass";
+  // Relative to the fundamental, so a high note is not merely quieter but
+  // actually darker: nothing above ~2.6 harmonics survives.
+  tone.frequency.value = Math.min(note.freq * 2.2, 1800);
+  tone.Q.value = 0.6;
   for (let index = 0; index < count; index++) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "sine";
-    osc.frequency.setValueAtTime(note.freq * (index + 1), start);
-    // Upper partials die first, which is what makes a struck bar sound struck
-    // rather than like a static chord.
-    const partialDur = note.dur / (1 + index * 0.55);
+    // A hair of downward drift: static oscillators read as synthetic, and the
+    // drift is what makes a tone feel struck rather than generated.
+    osc.frequency.setValueAtTime(note.freq * (index + 1) * 1.004, start);
+    osc.frequency.exponentialRampToValueAtTime(note.freq * (index + 1) * 0.998, start + note.dur);
+    // Upper partials fade first and faster, so the note darkens as it decays.
+    const partialDur = note.dur / (1 + index * 0.75);
     const level = note.gain * PARTIAL_AMPS[index];
     gain.gain.setValueAtTime(0, start);
     gain.gain.linearRampToValueAtTime(level, start + attack);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + partialDur);
-    osc.connect(gain).connect(ctx.destination);
+    osc.connect(gain).connect(tone);
     osc.start(start);
-    osc.stop(start + partialDur + 0.02);
+    osc.stop(start + partialDur + 0.03);
   }
+  tone.connect(out);
+  let tail: AudioNode = out;
+  if (note.pan && "createStereoPanner" in ctx) {
+    const panner = ctx.createStereoPanner();
+    panner.pan.value = note.pan;
+    out.connect(panner);
+    tail = panner;
+  }
+  tail.connect(target);
+  tail.connect(roomFor(ctx));
 }
 
 /**
@@ -133,6 +193,22 @@ function unlock(ctx: AudioContext, render: () => void): void {
     .catch(() => {});
 }
 
+function render(cue: Cue, ctx: BaseAudioContext, start: number, highpass = 0): void {
+  const master = ctx.createGain();
+  master.gain.value = 1;
+  if (highpass) {
+    // Measurement path only: isolate the "bite" band above this frequency.
+    const filter = ctx.createBiquadFilter();
+    filter.type = "highpass";
+    filter.frequency.value = highpass;
+    filter.Q.value = 0.707;
+    master.connect(filter).connect(ctx.destination);
+  } else {
+    master.connect(ctx.destination);
+  }
+  for (const note of CUES[cue]) strike(ctx, note, start + note.at, master);
+}
+
 /**
  * Play an interface cue.
  *
@@ -144,40 +220,71 @@ export function playCue(cue: Cue, enabled: boolean): void {
   if (!enabled) return;
   const ctx = audio();
   if (!ctx) return;
-  unlock(ctx, () => {
-    const now = ctx.currentTime + 0.005;
-    const soft = cue === "reorder";
-    for (const note of CUES[cue]) strike(ctx, note, now + note.at, soft);
-  });
+  unlock(ctx, () => render(cue, ctx, ctx.currentTime + 0.01));
 }
+
+/** Frequency above which energy reads as "bite" rather than body. */
+export const BITE_HZ = 1200;
 
 /**
  * Render a cue offline and report what a listener actually receives.
  *
- * Exported for tests: peak and RMS amplitude plus both in dBFS, the unit
- * loudness guidelines and audio tooling are written in.
+ * Exported for tests, in the units loudness guidelines are written in (dBFS)
+ * plus two shape metrics that separate elegant from cheap:
+ *
+ * - `attack`: seconds from onset to half of peak. Under ~10 ms the ear reads a
+ *   click; a soft mallet takes 15 ms or more.
+ * - `brightness`: share of energy above `BITE_HZ`. This is the metric that
+ *   actually separates a soft, dark cue from a buzzy, childish one — a chiptune
+ *   beep puts most of its energy up there, a mallet very little.
  */
 export async function measureCue(
   cue: Cue,
   sampleRate = 44100
-): Promise<{ peak: number; rms: number; peakDb: number; rmsDb: number }> {
-  const longest = Math.max(...CUES[cue].map((note) => note.at + note.dur)) + 0.1;
-  const offline = new OfflineAudioContext(1, Math.ceil(sampleRate * longest), sampleRate);
-  for (const note of CUES[cue]) strike(offline, note, note.at, cue === "reorder");
-  const buffer = await offline.startRendering();
-  const data = buffer.getChannelData(0);
+): Promise<{ peak: number; rms: number; peakDb: number; rmsDb: number; attack: number; brightness: number; dur: number }> {
+  const notes = CUES[cue];
+  const longest = Math.max(...notes.map((note) => note.at + note.dur)) + 0.6;
+  const length = Math.ceil(sampleRate * longest);
+
+  const full = new OfflineAudioContext(1, length, sampleRate);
+  render(cue, full, 0.01);
+
+  const bite = new OfflineAudioContext(1, length, sampleRate);
+  render(cue, bite, 0.01, BITE_HZ);
+
+  const [all, high] = await Promise.all([full.startRendering(), bite.startRendering()]);
+  const data = all.getChannelData(0);
+  const highData = high.getChannelData(0);
+
   let peak = 0;
   let sum = 0;
-  for (const sample of data) {
-    const abs = Math.abs(sample);
+  let sumHigh = 0;
+  for (let index = 0; index < data.length; index++) {
+    const abs = Math.abs(data[index]);
     if (abs > peak) peak = abs;
-    sum += sample * sample;
+    sum += data[index] * data[index];
+    sumHigh += highData[index] * highData[index];
   }
+
+  // Onset-to-half-peak, measured from where sound actually begins.
+  let attackIndex = 0;
+  for (let index = 0; index < data.length; index++) {
+    if (Math.abs(data[index]) >= peak / 2) {
+      attackIndex = index;
+      break;
+    }
+  }
+  const firstSound = data.findIndex((sample) => Math.abs(sample) > 0.0005);
+  const attack = Math.max(0, (attackIndex - Math.max(firstSound, 0)) / sampleRate);
+
   const rms = Math.sqrt(sum / data.length);
   return {
     peak,
     rms,
     peakDb: 20 * Math.log10(peak || 1e-9),
-    rmsDb: 20 * Math.log10(rms || 1e-9)
+    rmsDb: 20 * Math.log10(rms || 1e-9),
+    attack,
+    brightness: sum > 0 ? sumHigh / sum : 0,
+    dur: longest
   };
 }

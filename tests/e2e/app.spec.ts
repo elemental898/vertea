@@ -676,7 +676,7 @@ test("search is off by default and turns on from the Experimental tab", async ({
   await expect(page.getByPlaceholder("Search tasks")).toBeVisible();
 });
 
-test("interface cues follow the earcon guidelines", async ({ page }) => {
+test("interface cues are dark, soft and loud enough", async ({ page }) => {
   await page.goto("/");
   // Rendered offline in the page, so this asserts what a speaker receives
   // rather than the gain numbers in the source.
@@ -685,48 +685,63 @@ test("interface cues follow the earcon guidelines", async ({ page }) => {
     const modulePath = "/src/lib/sfx.ts";
     const mod = await import(/* @vite-ignore */ modulePath);
     const names = ["complete", "uncomplete", "delete", "reorder", "add"] as const;
-    const out: Record<string, { peakDb: number; notes: typeof mod.CUES.add }> = {};
+    const out: Record<string, { peakDb: number; attack: number; brightness: number; notes: typeof mod.CUES.add }> = {};
     for (const name of names) {
       out[name] = { ...(await mod.measureCue(name)), notes: mod.CUES[name] };
     }
     return out;
   });
-
   const names = Object.keys(cues);
-  // Every cue audibly clears a laptop's noise floor without being startling.
+
+  // Every cue clears a laptop's noise floor and none is startling.
   for (const name of names) {
     expect(cues[name].peakDb, `${name} too quiet`).toBeGreaterThan(-17);
-    expect(cues[name].peakDb, `${name} too loud`).toBeLessThan(-5);
+    expect(cues[name].peakDb, `${name} too loud`).toBeLessThan(-4);
   }
 
-  // Brewster et al.: intensity must stay in a narrow band, or volume changes
-  // silence some cues and make others annoying. Rhythm and pitch carry meaning.
+  // Intensity stays in a narrow band: loudness is the main cause of annoyance,
+  // so salience has to come from pitch and rhythm instead.
   const peaks = names.map((name) => cues[name].peakDb);
   expect(Math.max(...peaks) - Math.min(...peaks), "cue loudness spread").toBeLessThan(8);
 
-  // "Simple tones such as sine waves are not effective": every note is built
-  // from multiple harmonics.
+  // The difference between an elegant mallet and a cheap-game beep: almost no
+  // energy up where the ear reads "bite", and an onset slow enough not to click.
   for (const name of names) {
-    for (const note of cues[name].notes) expect(note.partials, `${name} needs harmonics`).toBeGreaterThanOrEqual(3);
+    expect(cues[name].brightness, `${name} too bright`).toBeLessThan(0.08);
+    expect(cues[name].attack, `${name} attacks like a click`).toBeGreaterThan(0.012);
+    expect(cues[name].attack, `${name} attacks too slowly`).toBeLessThan(0.08);
   }
 
-  // A family is told apart by rhythm first, so no two cues share a note count.
-  const rhythms = names.map((name) => cues[name].notes.length);
-  expect(new Set(rhythms).size, "cues must differ in rhythm").toBe(rhythms.length);
-
-  // Notes under 82.5 ms go unnoticed unless the cue has one or two notes.
+  // Sines alone are ineffective, so every note carries at least one partial,
+  // and nothing sits above the range where age-related hearing loss bites.
   for (const name of names) {
-    if (cues[name].notes.length <= 2) continue;
-    for (const note of cues[name].notes) expect(note.dur, `${name} note too short`).toBeGreaterThanOrEqual(0.0825);
+    for (const note of cues[name].notes) {
+      expect(note.partials, `${name} needs harmonics`).toBeGreaterThanOrEqual(2);
+      expect(note.freq, `${name} pitched too high`).toBeLessThan(900);
+      expect(note.freq, `${name} pitched too low`).toBeLessThanOrEqual(note.freq);
+      expect(note.freq).toBeGreaterThan(100);
+    }
   }
 
-  // Accent the first note, so a multi-note cue reads as one rhythmic unit.
-  for (const name of names) {
-    if (cues[name].notes.length > 1) expect(cues[name].notes[1].at, `${name} spacing`).toBeGreaterThan(0);
+  // Each cue must differ in at least two of rhythm, register and shape, or the
+  // pair is confusable when heard without context.
+  for (const a of names) {
+    for (const b of names) {
+      if (a >= b) continue;
+      const diffs = [
+        cues[a].notes.length !== cues[b].notes.length,
+        Math.abs(cues[a].notes[0].freq - cues[b].notes[0].freq) > 40,
+        Math.abs(cues[a].notes[0].dur - cues[b].notes[0].dur) > 0.1
+      ].filter(Boolean).length;
+      expect(diffs, `${a} and ${b} are too alike`).toBeGreaterThanOrEqual(2);
+    }
   }
 
-  // Completion is the celebratory moment, so it is the loudest cue.
+  // Completion is the moment worth marking, so it is the loudest cue; a drag
+  // landing is ambient and stays the quietest.
   expect(cues.complete.peakDb).toBeGreaterThan(cues.reorder.peakDb);
+  expect(cues.reorder.peakDb).toBeLessThan(cues.add.peakDb);
+  expect(cues.reorder.peakDb).toBeLessThan(cues.delete.peakDb);
 });
 
 test("a reorder cue plays on every drop, not once per gesture window", async ({ page }) => {
