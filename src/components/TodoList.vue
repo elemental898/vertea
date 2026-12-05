@@ -73,7 +73,7 @@ async function dropItem(event: DragEvent, targetIndex: number | null) {
 <template>
   <section
     :id="`list${id}`"
-    class="flex min-w-0 flex-col px-3 pb-1"
+    class="flex min-w-0 flex-col px-3 pb-1 pt-2"
     :class="oldDate ? 'opacity-70' : ''"
     :style="{ flex: `0 0 ${100 / columns}%` }"
   >

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
-import { PhAlarm, PhCheckCircle, PhCircle } from "@phosphor-icons/vue";
+import { PhCheckCircle, PhCircle } from "@phosphor-icons/vue";
 import type { Task } from "../types";
 import { activeTodo } from "../stores/ui";
 import { config } from "../stores/config";
@@ -72,6 +72,14 @@ function startDrag(event: DragEvent) {
   event.dataTransfer.setData("index", String(props.index));
   activeTodo.value = null;
   document.getElementById("app-container")?.classList.add("dragging-item");
+  if (!container.value) return;
+  const rect = container.value.getBoundingClientRect();
+  const ghost = container.value.cloneNode(true) as HTMLElement;
+  const dark = config.darkTheme;
+  ghost.style.cssText = `position:fixed;top:-1000px;left:-1000px;width:${rect.width}px;margin:0;padding:0;opacity:1;background:${dark ? "#13171d" : "#ffffff"};color:${dark ? "#c9d1d9" : "#212529"};border:1px solid ${dark ? "#30363d" : "#eaecef"};`;
+  document.body.appendChild(ghost);
+  event.dataTransfer.setDragImage(ghost, 16, 12);
+  requestAnimationFrame(() => ghost.remove());
 }
 
 function endDrag() {

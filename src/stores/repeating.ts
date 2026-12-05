@@ -1,4 +1,4 @@
-import { reactive } from "vue";
+import { reactive, ref } from "vue";
 import type { RepeatingEvent, Task } from "../types";
 import { db } from "../lib/db";
 import { expandRule } from "../lib/recurrence";
@@ -7,18 +7,21 @@ import { todoLists, saveList, reorderWithConfig } from "./todoLists";
 export const repeatingEvents = reactive<Record<string, RepeatingEvent>>({});
 export const repeatingByDate = reactive<Record<string, Record<string, boolean>>>({});
 export const repeatingDateCache = reactive<Record<string, string[]>>({});
+export const repeatingLoaded = ref(false);
 
 export async function loadAllRepeatingEvents(): Promise<void> {
   const events = await db.loadRepeatingEvents();
   for (const key of Object.keys(repeatingEvents)) delete repeatingEvents[key];
   Object.assign(repeatingEvents, events);
   rebuildDateCache();
+  repeatingLoaded.value = true;
 }
 
 export function rebuildDateCache(): void {
   for (const key of Object.keys(repeatingDateCache)) delete repeatingDateCache[key];
   const ids = Object.keys(repeatingEvents);
   const today = new Date();
+  today.setHours(0, 0, 0, 0);
   const future = new Date();
   future.setFullYear(today.getFullYear() + 10);
   for (const id of ids) {
@@ -34,6 +37,7 @@ export async function loadGeneratedByDate(date: string): Promise<void> {
 
 /** Create this day's instance of every repeating event that has not run yet. */
 export async function generateInstances(listId: string): Promise<void> {
+  if (!repeatingLoaded.value) return;
   const ids = repeatingDateCache[listId] ?? [];
   if (ids.length === 0) return;
   const byDate = (repeatingByDate[listId] ??= {});
@@ -56,6 +60,7 @@ export async function generateInstances(listId: string): Promise<void> {
 
 /** Drop instances whose repeating event no longer exists. */
 export async function removeGeneratedInstances(listId: string): Promise<void> {
+  if (!repeatingLoaded.value) return;
   const list = todoLists[listId];
   if (!list) return;
   let changed = false;

@@ -3,12 +3,12 @@ import { onMounted, ref } from "vue";
 import { config } from "../stores/config";
 
 const show = ref(true);
+const hide = () => (show.value = false);
 
-defineExpose({ hide: () => (show.value = false) });
+defineExpose({ hide });
 
-onMounted(() => {
-  window.setTimeout(() => (show.value = false), 1500);
-});
+// Fallback: never keep the splash up if startup hangs.
+onMounted(() => window.setTimeout(hide, 4000));
 </script>
 
 <template>
@@ -26,8 +26,8 @@ onMounted(() => {
 <style scoped>
 .fade-leave-active {
   transition:
-    opacity 0.6s ease,
-    visibility 0.6s;
+    opacity 0.25s ease,
+    visibility 0.25s;
 }
 .fade-leave-to {
   opacity: 0;

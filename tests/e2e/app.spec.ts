@@ -81,7 +81,7 @@ test("adds, completes and persists a task", async ({ page }) => {
 });
 
 test("creates and renames a custom list that survives reload", async ({ page }) => {
-  await page.getByTitle("New Custom List").click();
+  await page.getByTitle("New Custom List").last().click();
   const nameInput = page.locator("section input[type=text]").first();
   await nameInput.fill("Groceries");
   await nameInput.press("Enter");
@@ -128,12 +128,9 @@ test("drags a task to another day", async ({ page }) => {
 });
 
 test("picking a date in the sidebar keeps day ids valid", async ({ page }) => {
-  const picker = page.locator('aside input[type="date"]');
-  await picker.evaluate((element: HTMLInputElement) => {
-    element.value = "2026-12-08";
-    element.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  await expect(page.locator("#list20261208")).toBeVisible();
+  await page.getByTitle("Calendar").click();
+  await page.locator('[data-today]').click();
+  await expect(page.locator(`#list${DAY()}`)).toBeVisible();
   await expect(page.locator('[id^="listNaN"]')).toHaveCount(0);
 });
 
@@ -162,4 +159,78 @@ test("dialogs close with the X button and Escape", async ({ page }) => {
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+});
+
+const recurringTask = (text: string) => ({
+  text,
+  checked: false,
+  listId: DAY(),
+  desc: "",
+  subTaskList: [],
+  color: "none",
+  priority: 0,
+  tags: [],
+  time: null,
+  alarm: false,
+  repeatingEvent: "ev1"
+});
+
+const recurringEvent = {
+  id: "ev1",
+  startDate: "2026-01-01T00:00:00.000Z",
+  repeatingRule: "DTSTART:20260101T000000Z\nRRULE:FREQ=DAILY",
+  type: "3",
+  data: recurringTask("Daily standup")
+};
+
+test("generates repeating events into the day lists on load", async ({ page }) => {
+  await page.evaluate(
+    (value) => localStorage.setItem("vertea.browser", value),
+    JSON.stringify({
+      config: { ...config(), firstTimeOpen: false },
+      lists: {},
+      customLists: [],
+      repeatingEvents: { ev1: recurringEvent },
+      eventDates: {}
+    })
+  );
+  await page.reload();
+  await expect(page.locator(`#list${DAY()}`).getByText("Daily standup", { exact: true })).toBeVisible();
+});
+
+test("keeps imported repeating instances when the app starts", async ({ page }) => {
+  await page.evaluate(
+    (value) => localStorage.setItem("vertea.browser", value),
+    JSON.stringify({
+      config: { ...config(), firstTimeOpen: false },
+      lists: { [DAY()]: [recurringTask("Imported standup")] },
+      customLists: [],
+      repeatingEvents: { ev1: recurringEvent },
+      eventDates: { [DAY()]: { ev1: true } }
+    })
+  );
+  await page.reload();
+  await expect(page.locator(`#list${DAY()}`).getByText("Imported standup", { exact: true })).toBeVisible();
+});
+
+test("reorders custom lists by dragging their grip", async ({ page }) => {
+  await page.evaluate(
+    (value) => localStorage.setItem("vertea.browser", value),
+    JSON.stringify({
+      config: { ...config(), firstTimeOpen: false },
+      lists: { c1: [], c2: [] },
+      customLists: [
+        { id: "c1", name: "Alpha", position: 0 },
+        { id: "c2", name: "Beta", position: 1 }
+      ],
+      repeatingEvents: {},
+      eventDates: {}
+    })
+  );
+  await page.reload();
+  const alpha = page.locator("#listc1");
+  const beta = page.locator("#listc2");
+  await alpha.getByText("Alpha", { exact: true }).hover();
+  await alpha.locator('[draggable="true"]').first().dragTo(beta);
+  await expect(page.locator('main section[id^="listc"] h4')).toHaveText(["Beta", "Alpha"]);
 });

@@ -8,7 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "reka-ui";
-import { PhCheckFat, PhDotsThreeVertical, PhListPlus, PhProhibit, PhSortAscending, PhTrash, PhXCircle } from "@phosphor-icons/vue";
+import { PhCalendarPlus, PhCheckFat, PhCopy, PhDotsSixVertical, PhDotsThreeVertical, PhPlus, PhSortAscending, PhTrash, PhXCircle } from "@phosphor-icons/vue";
 import { config } from "../stores/config";
 import { checkAllItems, customLists, moveUndoneItems, renameCustomList, saveList, todoLists } from "../stores/todoLists";
 import { editingCustomListId, listToClear, listToRemove, pushToast } from "../stores/ui";
@@ -77,6 +77,12 @@ async function postpone() {
   refreshDayNotifications(props.id);
 }
 
+function startDrag(event: DragEvent) {
+  if (!props.custom || props.index === undefined || !event.dataTransfer) return;
+  event.dataTransfer.effectAllowed = "move";
+  event.dataTransfer.setData("custom-list", String(props.index));
+}
+
 async function copyTasks() {
   await navigator.clipboard.writeText(todoListToString(tasks.value));
   pushToast(t("donate.copy"));
@@ -101,9 +107,14 @@ function removeList() {
         <span class="text-xs text-gray-500">{{ longDate(id, locale) }}</span>
       </template>
       <template v-else>
-        <h4 v-show="!editing" class="m-0 min-h-[25px] truncate text-[21px] font-medium" @dblclick="startRename">
-          {{ listName }}
-        </h4>
+        <div class="flex items-center gap-1">
+          <span class="cursor-grab text-gray-400 opacity-0 transition-opacity group-hover:opacity-60" draggable="true" @dragstart="startDrag">
+            <PhDotsSixVertical :size="16" />
+          </span>
+          <h4 v-show="!editing" class="m-0 min-h-[25px] min-w-0 truncate text-[21px] font-medium" @dblclick="startRename">
+            {{ listName }}
+          </h4>
+        </div>
         <input
           v-show="editing"
           ref="nameInput"
@@ -127,7 +138,7 @@ function removeList() {
           :side-offset="4"
         >
           <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="newTask">
-            <PhListPlus /> {{ $t("ui.newTask") }}
+            <PhPlus /> {{ $t("ui.newTask") }}
           </DropdownMenuItem>
           <DropdownMenuItem
             v-if="!allChecked"
@@ -144,10 +155,10 @@ function removeList() {
             class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10"
             @select="postpone"
           >
-            <PhProhibit /> {{ $t("ui.postpone") }}
+            <PhCalendarPlus /> {{ $t("ui.postpone") }}
           </DropdownMenuItem>
           <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="copyTasks">
-            <PhListPlus /> {{ $t("ui.copyTasks") }}
+            <PhCopy /> {{ $t("ui.copyTasks") }}
           </DropdownMenuItem>
           <DropdownMenuSeparator class="my-1 h-px bg-border dark:bg-border-dark" />
           <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="clearList">

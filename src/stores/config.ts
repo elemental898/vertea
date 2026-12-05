@@ -1,7 +1,7 @@
 import { reactive, watch } from "vue";
 import type { Config } from "../types";
 import { db } from "../lib/db";
-import { i18n } from "../i18n";
+import { setLocale } from "../i18n";
 
 export const config = reactive<Config>({} as Config);
 let loaded = false;
@@ -13,7 +13,7 @@ export function applyTheme(): void {
 
 export async function loadConfig(): Promise<void> {
   Object.assign(config, await db.getConfig());
-  i18n.global.locale.value = config.language as never;
+  await setLocale(config.language);
   applyTheme();
   loaded = true;
   watch(
@@ -24,7 +24,7 @@ export async function loadConfig(): Promise<void> {
 
 export function updateConfig<K extends keyof Config>(key: K, value: Config[K]): void {
   config[key] = value;
-  if (key === "language") i18n.global.locale.value = value as never;
+  if (key === "language") void setLocale(String(value));
   if (loaded) void db.saveConfig(JSON.parse(JSON.stringify(config)) as Config);
 }
 

@@ -310,10 +310,10 @@ const subtitle = computed(() => {
               :side-offset="4"
             >
               <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="copy">
-                <PhCopy /> {{ $t("donate.copy") }}
+                <PhClipboard /> {{ $t("donate.copy") }}
               </DropdownMenuItem>
               <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="duplicate">
-                <PhClipboard /> {{ $t("todoDetails.duplicate") }}
+                <PhCopy /> {{ $t("todoDetails.duplicate") }}
               </DropdownMenuItem>
               <DropdownMenuSeparator class="my-1 h-px bg-border dark:bg-border-dark" />
               <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-red-600 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="remove">

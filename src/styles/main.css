@@ -82,3 +82,27 @@ button {
     var(--color-border-dark) 26px
   );
 }
+
+
+/* Native controls follow the app theme instead of staying white in dark mode. */
+.dark select,
+.dark input[type="date"],
+.dark input[type="time"] {
+  color-scheme: dark;
+}
+
+.dark select {
+  background-color: #21262d;
+  color: #c9d1d9;
+  border-color: #30363d;
+}
+
+.dark select option {
+  background-color: #21262d;
+  color: #c9d1d9;
+}
+
+/* Animated custom-list reordering. */
+.custom-list-move {
+  transition: transform 0.22s cubic-bezier(0.2, 1, 0.1, 1);
+}
