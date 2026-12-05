@@ -8,13 +8,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "reka-ui";
-import { PhBell, PhBellSlash, PhClipboard, PhCopy, PhDotsThreeVertical, PhPlusSquare, PhTrash, PhX } from "@phosphor-icons/vue";
+import { PhBell, PhBellSlash, PhCalendarBlank, PhClipboard, PhCopy, PhDotsThreeVertical, PhPlusSquare, PhTrash } from "@phosphor-icons/vue";
 import BaseModal from "../components/BaseModal.vue";
 import ConfirmModal from "../components/ConfirmModal.vue";
 import TimePicker from "./toDoModal/TimePicker.vue";
-import ColorPicker from "./toDoModal/ColorPicker.vue";
+import CategoryPicker from "./toDoModal/CategoryPicker.vue";
 import RepeatingEventEditor from "./toDoModal/RepeatingEventEditor.vue";
 import DescriptionTextarea from "./toDoModal/DescriptionTextarea.vue";
+import PriorityPicker from "./toDoModal/PriorityPicker.vue";
 import type { SubTask, Task } from "../types";
 import { nextTaskId } from "../types";
 import { config } from "../stores/config";
@@ -31,11 +32,12 @@ import {
   selectedDates,
   todoLists
 } from "../stores/todoLists";
-import { deleteRepeatingEvent, generateInstances, rebuildDateCache, removeGeneratedInstances } from "../stores/repeating";
+import { applySeriesTemplate, deleteRepeatingEvent, generateInstances, rebuildDateCache, removeGeneratedInstances, repeatingEvents } from "../stores/repeating";
 import { dateToInputValue, formatTime, inputValueToId, isDayList } from "../lib/date";
 import { reorderTasksList } from "../lib/tasks";
 import { refreshDayNotifications } from "../lib/notifications";
 import { linkify } from "../lib/markdown";
+import { playCue } from "../lib/sfx";
 import { useI18n } from "vue-i18n";
 
 const { t } = useI18n();
@@ -46,7 +48,11 @@ const editingTitle = ref(false);
 const titleInput = ref<HTMLInputElement | null>(null);
 const newSubTask = ref("");
 const removeRepeatingOpen = ref(false);
+const changeDateOpen = ref(false);
 const subTaskEdit = ref<number | null>(null);
+const seriesId = ref<string | null>(null);
+/** A series has no list of its own, so the date/list controls and row actions hide. */
+const seriesMode = computed(() => seriesId.value !== null);
 
 watch(
   selectedTodo,
@@ -55,17 +61,28 @@ watch(
     const task = selection.toDo;
     task.desc ??= "";
     task.subTaskList ??= [];
-    task.color ??= "none";
-    task.tags ??= [];
+    task.category ??= null;
     task.priority ??= 0;
     task.time ??= null;
     task.alarm ??= false;
     task.repeatingEvent ??= null;
     todo.value = task;
     index.value = selection.index;
+    // Editing a series edits its template, not one day's copy: the echo is a
+    // clone with no list and no series link of its own.
+    seriesId.value = selection.seriesId ?? null;
+    if (seriesId.value) {
+      const event = repeatingEvents[seriesId.value];
+      const template: Task = event ? JSON.parse(JSON.stringify(event.data)) : JSON.parse(JSON.stringify(task));
+      template.listId = "";
+      template.repeatingEvent = null;
+      template.category ??= null;
+      todo.value = template;
+    }
   },
   { immediate: true }
 );
+
 
 const list = computed(() => (todo.value ? (todoLists[todo.value.listId] ?? []) : []));
 const showingCalendar = computed(() => (todo.value ? isDayList(todo.value.listId) : true));
@@ -83,6 +100,10 @@ const titleText = computed(() => (todo.value ? linkify(todo.value.text) : ""));
 
 async function updateTodo(resetRepeating = true) {
   if (!todo.value) return;
+  if (seriesId.value) {
+    await applySeriesTemplate(seriesId.value, todo.value);
+    return;
+  }
   if (resetRepeating) todo.value.repeatingEvent = null;
   await saveList(todo.value.listId);
   refreshDayNotifications(todo.value.listId);
@@ -97,6 +118,7 @@ async function updateWithReorder(resetRepeating = true) {
 
 async function checkTodo() {
   if (!todo.value) return;
+  playCue(todo.value.checked ? "complete" : "uncomplete", config.interfaceSounds);
   if (todo.value.checked && config.moveCompletedTaskToBottom) {
     moveTodoToEnd(todo.value.listId, index.value);
     index.value = list.value.length - 1;
@@ -226,9 +248,15 @@ function changeAlarm() {
   void updateTodo();
 }
 
-function changeColor(color: string) {
+function changeCategory(category: string | null) {
   if (!todo.value) return;
-  todo.value.color = color;
+  todo.value.category = category;
+  void updateTodo();
+}
+
+function changePriority(priority: number) {
+  if (!todo.value) return;
+  todo.value.priority = priority;
   void updateTodo();
 }
 
@@ -242,6 +270,7 @@ async function remove() {
   if (!todo.value) return;
   undoElement.value = { type: "task", todo: todo.value, index: index.value };
   removeTodo(todo.value.listId, index.value);
+  playCue("delete", config.interfaceSounds);
   await saveList(undoElement.value.todo.listId);
   modalOpen.todo = false;
   pushToast(t("todoDetails.taskRemoved"), `(${t("ui.undo")})`, undoRemove);
@@ -277,22 +306,17 @@ async function copy() {
 }
 
 async function removeAllRepeating() {
-  if (!todo.value?.repeatingEvent) return;
-  await deleteRepeatingEvent(todo.value.repeatingEvent);
-  for (const date of selectedDates.value) await removeGeneratedInstances(date);
+  const id = seriesId.value ?? todo.value?.repeatingEvent;
+  if (!id) return;
+  await deleteRepeatingEvent(id);
+  // A series opened from the recurring list covers every loaded day, not just
+  // the selected ones.
+  const dates = seriesMode.value ? Object.keys(todoLists) : selectedDates.value;
+  for (const date of dates) await removeGeneratedInstances(date);
   rebuildDateCache();
   removeRepeatingOpen.value = false;
   modalOpen.todo = false;
 }
-
-function close() {
-  modalOpen.todo = false;
-}
-
-const subtitle = computed(() => {
-  if (!todo.value) return "";
-  return isDayList(todo.value.listId) ? dateToInputValue(todo.value.listId) : (customLists.find((l: { id: string; name: string }) => l.id === todo.value?.listId)?.name ?? "");
-});
 </script>
 
 <template>
@@ -304,31 +328,8 @@ const subtitle = computed(() => {
     @update:open="modalOpen.todo = $event"
   >
     <template #header>
-      <div class="flex min-w-0 flex-1 items-center gap-2 text-sm">
-        <input
-          v-if="showingCalendar"
-          v-model="dateValue"
-          type="date"
-          class="rounded border border-transparent bg-transparent px-1 py-1 hover:border-border dark:hover:border-border-dark"
-        />
-        <select
-          v-else
-          v-model="pickedCustom"
-          class="min-w-0 rounded border border-transparent bg-transparent px-1 py-1 hover:border-border dark:hover:border-border-dark"
-        >
-          <option v-for="custom in customLists" :key="custom.id" :value="custom.id">{{ custom.name || custom.id }}</option>
-        </select>
-        <select
-          v-if="config.calendar && config.customList"
-          :value="showingCalendar ? 'calendar' : 'custom'"
-          class="rounded border border-border bg-transparent px-1 py-1 text-xs dark:border-border-dark"
-          @change="(event) => moveTo((event.target as HTMLSelectElement).value === 'calendar' ? dateValue : pickedCustom || customLists[0]?.id)"
-        >
-          <option value="calendar">{{ $t("settings.calendar") }}</option>
-          <option value="custom">{{ $t("settings.customLists") }}</option>
-        </select>
-      </div>
-      <div class="flex items-center gap-1">
+      <div class="flex min-w-0 flex-1 items-center gap-1">
+        <span v-if="seriesMode" class="mr-1 truncate text-sm opacity-70">{{ $t("categories.series") }}</span>
         <TimePicker :time="todo.time" @time-selected="changeTime" />
         <button
           type="button"
@@ -341,15 +342,22 @@ const subtitle = computed(() => {
           <PhBellSlash v-else :size="18" />
         </button>
         <RepeatingEventEditor
-          v-if="showingCalendar"
+          v-if="showingCalendar && !seriesMode"
           :repeating-event="todo.repeatingEvent"
           :todo="todo"
           @repeating-event-selected="changeRepeating"
         />
-        <ColorPicker :color="todo.color" @color-selected="changeColor" />
+        <CategoryPicker :category="todo.category" @change="changeCategory" />
+      </div>
+      <div class="flex shrink-0 items-center gap-1">
+        <PriorityPicker :priority="todo.priority" @change="changePriority" />
         <DropdownMenuRoot>
           <DropdownMenuTrigger as-child>
-            <button type="button" class="rounded p-2 hover:bg-black/5 dark:hover:bg-white/10">
+            <button
+              type="button"
+              class="rounded p-2 hover:bg-black/5 dark:hover:bg-white/10"
+              :aria-label="$t('ui.taskMenu')"
+            >
               <PhDotsThreeVertical :size="18" />
             </button>
           </DropdownMenuTrigger>
@@ -361,15 +369,22 @@ const subtitle = computed(() => {
               <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="copy">
                 <PhClipboard /> {{ $t("donate.copy") }}
               </DropdownMenuItem>
-              <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="duplicate">
+              <DropdownMenuItem
+                v-if="!seriesMode"
+                class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10"
+                @select="changeDateOpen = true"
+              >
+                <PhCalendarBlank /> {{ $t("todoDetails.changeDate") }}
+              </DropdownMenuItem>
+              <DropdownMenuItem v-if="!seriesMode" class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="duplicate">
                 <PhCopy /> {{ $t("todoDetails.duplicate") }}
               </DropdownMenuItem>
               <DropdownMenuSeparator class="my-1 h-px bg-border dark:bg-border-dark" />
-              <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-red-600 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="remove">
+              <DropdownMenuItem v-if="!seriesMode" class="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-red-600 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="remove">
                 <PhTrash /> {{ $t("ui.remove") }}
               </DropdownMenuItem>
               <DropdownMenuItem
-                v-if="todo.repeatingEvent"
+                v-if="seriesMode || todo.repeatingEvent"
                 class="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-red-600 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10"
                 @select="removeRepeatingOpen = true"
               >
@@ -378,18 +393,16 @@ const subtitle = computed(() => {
             </DropdownMenuContent>
           </DropdownMenuPortal>
         </DropdownMenuRoot>
-        <button type="button" class="rounded p-2 text-xl hover:bg-black/5 dark:hover:bg-white/10" @click="close">
-          <PhX />
-        </button>
       </div>
     </template>
 
     <div class="px-4 py-3">
       <div class="flex items-start gap-3">
-        <input v-model="todo.checked" type="checkbox" class="mt-1.5 h-5 w-5" @change="checkTodo" />
+        <input v-if="!seriesMode" v-model="todo.checked" type="checkbox" class="mt-1.5 h-5 w-5" @change="checkTodo" />
         <div class="min-w-0 flex-1">
           <label
             v-if="!editingTitle"
+            data-todo-title
             class="block min-h-6 cursor-text text-lg font-medium"
             :class="todo.checked ? 'line-through opacity-60' : ''"
             @dblclick="startTitleEdit"
@@ -398,6 +411,7 @@ const subtitle = computed(() => {
           <input
             v-else
             ref="titleInput"
+            data-todo-title-input
             v-model="todo.text"
             class="w-full rounded border-2 border-black bg-transparent px-1 text-lg font-medium outline-none dark:border-white/60"
             :placeholder="$t('todoDetails.taskTitle')"
@@ -445,6 +459,30 @@ const subtitle = computed(() => {
           />
         </li>
       </ul>
+    </div>
+  </BaseModal>
+
+  <BaseModal
+    :open="changeDateOpen"
+    :title="$t('todoDetails.changeDate')"
+    width="22rem"
+    @update:open="changeDateOpen = $event"
+  >
+    <div class="space-y-3 px-4 py-4 text-sm">
+      <label v-if="showingCalendar" class="block">
+        <span class="text-xs font-medium text-gray-500">{{ $t("todoDetails.date") }}</span>
+        <input
+          v-model="dateValue"
+          type="date"
+          class="mt-1 w-full rounded border border-border bg-transparent px-2 py-1 dark:border-border-dark"
+        />
+      </label>
+      <label v-else class="block">
+        <span class="text-xs font-medium text-gray-500">{{ $t("todoDetails.customList") }}</span>
+        <select v-model="pickedCustom" class="mt-1 w-full rounded border border-border bg-transparent px-2 py-1 dark:border-border-dark">
+          <option v-for="custom in customLists" :key="custom.id" :value="custom.id">{{ custom.name || custom.id }}</option>
+        </select>
+      </label>
     </div>
   </BaseModal>
 

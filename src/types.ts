@@ -12,12 +12,26 @@ export interface Task {
   listId: string;
   desc: string;
   subTaskList: SubTask[];
-  color: string;
   priority: number;
-  tags: string[];
+  category: string | null;
   time: string | null;
   alarm: boolean;
   repeatingEvent: string | null;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  color: string;
+  emoji: string;
+  position: number;
+}
+
+export interface SearchHit {
+  listId: string;
+  index: number;
+  text: string;
+  checked: boolean;
 }
 
 export interface RepeatingEvent {
@@ -68,6 +82,8 @@ export interface Config {
   weekStartOnMonday: boolean;
   lastDayOpened: string;
   reportErrors: boolean;
+  experimentalSearch: boolean;
+  interfaceSounds: boolean;
   [key: string]: unknown;
 }
 
@@ -82,6 +98,8 @@ export interface ActiveTodo {
 export interface SelectedTodo {
   toDo: Task;
   index: number;
+  /** Set when the dialog edits a recurring series rather than one day's instance. */
+  seriesId?: string;
 }
 
 export interface UndoElement {
@@ -112,9 +130,8 @@ export function newTask(listId: string, text = ""): Task {
     listId,
     desc: "",
     subTaskList: [],
-    color: "none",
     priority: 0,
-    tags: [],
+    category: null,
     time: null,
     alarm: false,
     repeatingEvent: null

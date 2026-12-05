@@ -79,7 +79,70 @@ jobs:
           tagName: ${{ github.event.inputs.tag || github.ref_name }}
           releaseName: "Vertea ${{ github.event.inputs.tag || github.ref_name }}"
           releaseBody: |
-            See [changelog.md](../blob/main/changelog.md) for the full list of changes.
+            ﻿## Vertea 3.1.0
+
+            3.1 turns the planner from "days and lists" into something you can organise
+            around meaning. Tags became **categories** — one per task, shared between the
+            calendar and custom lists, with a colour and an emoji — and the surrounding
+            interface was reworked until it stopped getting in the way.
+
+            ### Categories replace tags
+
+            - One category per task instead of free-form tags: a shared, ordered library of
+              name, colour and emoji that both day lists and custom lists draw from
+            - A dedicated category dialog for name, emoji and colour, with a live preview.
+              Used when assigning from the task dialog and when managing the library
+            - Emoji come from a curated, in-repo collection in a compact, scrollable
+              popover — no dependency, and no typing an emoji
+            - Rename, recolour and delete categories. Deleting asks first, then detaches
+              the category from tasks **and** from recurring-event templates, so a later
+              series edit cannot resurrect a deleted id
+            - Duplicate and empty names are rejected at creation
+            - Category colours carry through to the task row and the print stylesheet
+
+            ### Recurring events and the calendar
+
+            - Editing a repeating event syncs every occurrence, including days that are
+              not loaded and occurrences in the past; subtask state is kept per instance
+            - The calendar highlights the day you are viewing, not just today
+
+            ### Task dialog
+
+            - A kebab menu holds copy, change date, duplicate, remove and
+              remove-all-occurrences, leaving the header for time, alarm, recurrence and
+              category
+            - Header controls split: time, alarm, recurrence and category on the left,
+              priority and the menu on the right
+            - "Change date" opens its own dialog with a date input or a custom-list choice
+            - Priority lost its label and colour dot; low priority is green
+
+            ### Searching
+
+            - A command palette (`Ctrl+K`) searching task text, descriptions, categories
+              and subtasks, opening the real task
+            - Search is **experimental and off by default**, gated from a new
+              Experimental settings tab (both the sidebar button and the shortcut)
+
+            ### Interface sounds
+
+            - Synthesised cues for completing, un-completing, adding, deleting and
+              dropping a dragged item — no audio files, zero bundle bytes
+            - Toggle in Settings → Experimental → Interface sounds
+            - Dark, soft mallet timbre with a generated reverb tail, so they read as
+              produced rather than as beeps, inside a 6 dB band at standard UI level
+            - A reorder cue plays on **every** drop; there is no rate limit
+
+            ### Configuration and data safety
+
+            - Settings added by a newer release are filled from their documented defaults
+              when an older database is read, so upgrading cannot silently disable a
+              default-on feature. Persisted, in both the desktop and browser builds
+            - Deleting a category detaches rather than cascades: tasks are never lost
+
+            ### Removed
+
+            - Tag filtering is gone from 3.1.0 — the filter bar, its state, the
+              across-list dimming and its tests. Categories and search cover the same need
 
             ### Downloads
 
@@ -92,6 +155,8 @@ jobs:
             | Windows (x64) | `Vertea_*_x64-setup.exe` |
 
             The Linux AppImage runs on any distribution: `chmod +x` it and launch.
+
+            Full history: [changelog.md](../blob/main/changelog.md).
           args: ${{ matrix.args }}
           releaseDraft: false
           prerelease: false

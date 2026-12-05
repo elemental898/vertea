@@ -8,6 +8,7 @@ import {
   PhHouse,
   PhInfo,
   PhLightbulb,
+  PhMagnifyingGlass,
   PhPrinter
 } from "@phosphor-icons/vue";
 import { config } from "../stores/config";
@@ -15,6 +16,7 @@ import { modalOpen } from "../stores/ui";
 import { todayId } from "../lib/date";
 import CalendarPopover from "./CalendarPopover.vue";
 
+const props = defineProps<{ selected: string }>();
 const emit = defineEmits<{ changeDate: [id: string] }>();
 
 const showCalendar = computed(() => config.calendar);
@@ -44,7 +46,7 @@ function print() {
       <PhHouse />
     </button>
 
-    <CalendarPopover v-if="showCalendar" @change-date="emit('changeDate', $event)" />
+    <CalendarPopover v-if="showCalendar" :selected="props.selected" @change-date="emit('changeDate', $event)" />
 
     <button
       v-if="showCalendar"
@@ -56,6 +58,16 @@ function print() {
       <PhArrowsClockwise />
     </button>
 
+
+    <button
+      v-if="config.experimentalSearch"
+      type="button"
+      class="rounded p-3 text-2xl text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
+      :title="$t('ui.search')"
+      @click="modalOpen.search = true"
+    >
+      <PhMagnifyingGlass />
+    </button>
     <span class="flex-1" />
 
     <div class="group relative">

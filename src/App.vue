@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { PhCaretDown, PhCaretLeft, PhCaretRight, PhCaretUp, PhPlus } from "@phosphor-icons/vue";
 import SideBar from "./components/SideBar.vue";
 import TodoList from "./components/TodoList.vue";
+import { loadCategories } from "./stores/categories";
 import SplashScreen from "./components/SplashScreen.vue";
 import ToastHost from "./components/ToastHost.vue";
 import ActiveTodo from "./components/ActiveTodo.vue";
@@ -16,6 +17,7 @@ import WelcomeModal from "./views/WelcomeModal.vue";
 import ToDoModal from "./views/ToDoModal.vue";
 import RecurringEventsModal from "./views/RecurringEventsModal.vue";
 import DonateModal from "./views/DonateModal.vue";
+import SearchPalette from "./components/SearchPalette.vue";
 import { config, loadConfig, updateConfig } from "./stores/config";
 import { editingCustomListId, listToClear, modalOpen, listToRemove, importing } from "./stores/ui";
 import {
@@ -48,6 +50,14 @@ const splash = ref<InstanceType<typeof SplashScreen> | null>(null);
 let dayTimer: ReturnType<typeof setTimeout> | null = null;
 let resizing = false;
 
+function onGlobalKeydown(event: KeyboardEvent) {
+  if (!config.experimentalSearch) return;
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
+  if (modalOpen.todo || modalOpen.config || modalOpen.welcome) return;
+  event.preventDefault();
+  modalOpen.search = true;
+}
+
 const dates = computed(() => {
   const selected = /^\d{8}$/.test(selectedDate.value) ? selectedDate.value : todayId();
   const list = [addDays(selected, -1), selected];
@@ -72,10 +82,11 @@ const calendarStyle = computed(() => {
 onMounted(async () => {
   await loadConfig();
   calendarHeight.value = config.calendarHeight;
-  await Promise.all([loadCustomLists(), loadAllRepeatingEvents()]);
+  await Promise.all([loadCustomLists(), loadCategories(), loadAllRepeatingEvents()]);
   ready.value = true;
   scheduleDayReset();
   window.addEventListener("resize", resetWeekScroll);
+  window.addEventListener("keydown", onGlobalKeydown);
   await nextTick();
   resetWeekScroll();
   splash.value?.hide();
@@ -86,6 +97,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener("resize", resetWeekScroll);
+  window.removeEventListener("keydown", onGlobalKeydown);
   if (dayTimer) clearTimeout(dayTimer);
 });
 
@@ -209,7 +221,7 @@ async function newCustomList() {
   <div id="app-container" class="flex h-full flex-col bg-white dark:bg-surface-dark">
     <SplashScreen ref="splash" />
     <div v-if="ready" class="flex min-h-0 flex-1">
-      <SideBar @change-date="changeDate" />
+      <SideBar :selected="selectedDate" @change-date="changeDate" />
 
       <main class="flex min-w-0 flex-1 flex-col pb-2">
         <!-- week calendar -->
@@ -319,6 +331,7 @@ async function newCustomList() {
     <WelcomeModal />
     <ToDoModal />
     <RecurringEventsModal />
+    <SearchPalette v-if="config.experimentalSearch" />
     <DonateModal />
     <ImportingModal :open="importing !== null" :text="importing ? $t(importing) : ''" @update:open="importing = null" />
 

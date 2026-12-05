@@ -225,14 +225,12 @@ const recurringTask = (text: string) => ({
   listId: DAY(),
   desc: "",
   subTaskList: [],
-  color: "none",
   priority: 0,
-  tags: [],
+  category: null,
   time: null,
   alarm: false,
   repeatingEvent: "ev1"
 });
-
 const recurringEvent = {
   id: "ev1",
   startDate: "2026-01-01T00:00:00.000Z",
@@ -370,9 +368,9 @@ test("dropping between completed and active tasks keeps the chosen slot", async 
       config: { ...config(), firstTimeOpen: false, moveCompletedTaskToBottom: false, autoReorderTasks: false },
       lists: {
         [today]: [
-          { id: 11, text: "Done one", checked: true, listId: today, desc: "", subTaskList: [], color: "none", priority: 0, tags: [], time: null, alarm: false, repeatingEvent: null },
-          { id: 12, text: "Done two", checked: true, listId: today, desc: "", subTaskList: [], color: "none", priority: 0, tags: [], time: null, alarm: false, repeatingEvent: null },
-          { id: 13, text: "Wanted", checked: false, listId: today, desc: "", subTaskList: [], color: "none", priority: 0, tags: [], time: null, alarm: false, repeatingEvent: null }
+          { id: 11, text: "Done one", checked: true, listId: today, desc: "", subTaskList: [], priority: 0, category: null, time: null, alarm: false, repeatingEvent: null },
+          { id: 12, text: "Done two", checked: true, listId: today, desc: "", subTaskList: [], priority: 0, category: null, time: null, alarm: false, repeatingEvent: null },
+          { id: 13, text: "Wanted", checked: false, listId: today, desc: "", subTaskList: [], priority: 0, category: null, time: null, alarm: false, repeatingEvent: null }
         ]
       },
       customLists: [],
@@ -396,4 +394,398 @@ test("dropping between completed and active tasks keeps the chosen slot", async 
   await expect
     .poll(() => rows.evaluateAll((nodes) => nodes.map((node) => node.textContent?.trim() ?? "")))
     .toEqual(["Done one", "Wanted", "Done two"]);
+});
+
+test("assigns a category in the details modal and shows its chip and colour", async ({ page }) => {
+  await page.getByTitle("Settings").click();
+  await page.getByRole("button", { name: "Categories" }).click();
+  await page.getByRole("button", { name: "Add category" }).click();
+  await page.getByPlaceholder("Category name").fill("Work");
+  await page.getByRole("button", { name: "Create" }).click();
+  // The dialog closes itself once the category is stored; Escape would race it.
+  await expect(page.getByPlaceholder("Category name")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Categories" })).toHaveCount(0);
+
+  await addTask(page, "ship the release");
+  const overlay = await hoverOverlay(page, "ship the release");
+  await overlay.locator("button").nth(1).click();
+  await page.getByRole("combobox", { name: "Category" }).selectOption({ index: 1 });
+  await page.getByRole("combobox", { name: "Priority" }).selectOption({ label: "High priority" });
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await ready(page);
+
+  const row = page.locator(`#list${DAY()}`).locator("[data-dragrow]", { hasText: "ship the release" });
+  await expect(row.locator("[data-category-chip]")).toHaveText("Work");
+  await expect(row.locator("[data-category-dot]")).toHaveAttribute("data-category-dot", "on");
+  await expect(row.locator("[data-priority]")).toHaveAttribute("data-priority", "3");
+});
+
+test("a category created from the task dialog is added to the library", async ({ page }) => {
+  await addTask(page, "one task");
+  const overlay = await hoverOverlay(page, "one task");
+  await overlay.locator("button").nth(1).click();
+
+  await page.getByRole("combobox", { name: "Category" }).selectOption("__new");
+  await page.getByPlaceholder("Category name").fill("Errands");
+  await page.getByRole("button", { name: "Create" }).click();
+  await page.keyboard.press("Escape");
+
+  const row = page.locator(`#list${DAY()}`).locator("[data-dragrow]", { hasText: "one task" });
+  await expect(row.locator("[data-category-chip]")).toHaveText("Errands");
+});
+
+test("searches by category name and opens the real task", async ({ page }) => {
+  await page.evaluate((value) => localStorage.setItem("vertea.browser", value), JSON.stringify({
+    config: { ...config(), experimentalSearch: true },
+    lists: { [DAY()]: [{ ...recurringTask("ship the release"), repeatingEvent: null, category: "c1" }] },
+    customLists: [],
+    categories: [{ id: "c1", name: "Work", color: "#06b6d4", emoji: "", position: 0 }],
+    repeatingEvents: {}, eventDates: {}
+  }));
+  await page.reload();
+  await ready(page);
+
+  await page.keyboard.press("Control+k");
+  await page.getByPlaceholder("Search tasks").fill("work");
+  const hit = page.locator("[data-search-hit]").filter({ hasText: "ship the release" });
+  await expect(hit).toHaveCount(1);
+  await hit.click();
+  await expect(page.locator("[data-todo-title]")).toContainText("ship the release");
+});
+
+test("edits a recurring series through the task dialog and updates tomorrow", async ({ page }) => {
+  await page.evaluate((value) => localStorage.setItem("vertea.browser", value), JSON.stringify({
+    config: { ...config(), firstTimeOpen: false }, lists: {}, customLists: [],
+    categories: [{ id: "c1", name: "Work", color: "#06b6d4", emoji: "💼", position: 0 }],
+    repeatingEvents: { ev1: recurringEvent }, eventDates: {}
+  }));
+  await page.reload();
+  await ready(page);
+
+  await page.getByTitle("Recurring tasks").click();
+  await page.getByRole("button", { name: "Edit Daily standup" }).click();
+  // The title is a label until double-clicked, then it becomes an input.
+  await page.locator("[data-todo-title]").dblclick();
+  const title = page.locator("[data-todo-title-input]");
+  await title.fill("Daily sync");
+  await title.press("Enter");
+  await page.getByRole("combobox", { name: "Priority" }).selectOption({ label: "High priority" });
+  // Options render as `emoji + name`, so select the id rather than the label.
+  await page.getByRole("combobox", { name: "Category" }).selectOption("c1");
+  await page.keyboard.press("Escape");
+
+  // Tomorrow's generated instance already exists and must follow the edit.
+  const tomorrow = () => page.locator(`#list${DAY(1)}`).locator("[data-dragrow]", { hasText: "Daily sync" });
+  await expect(tomorrow()).toHaveCount(1);
+  await expect(tomorrow().locator("[data-priority]")).toHaveAttribute("data-priority", "3");
+  await expect(tomorrow().locator("[data-category-chip]")).toHaveText("💼 Work");
+});
+
+test("a series edit keeps a subtask already ticked on an existing instance", async ({ page }) => {
+  const template = {
+    ...recurringTask("Daily standup"),
+    subTaskList: [{ text: "check mail", checked: false }]
+  };
+  const instance = {
+    ...recurringTask("Daily standup"),
+    id: 991,
+    subTaskList: [{ text: "check mail", checked: true }]
+  };
+  await page.evaluate((value) => localStorage.setItem("vertea.browser", value), JSON.stringify({
+    config: { ...config(), firstTimeOpen: false },
+    lists: { [DAY(1)]: [instance] },
+    customLists: [],
+    categories: [],
+    repeatingEvents: { ev1: { ...recurringEvent, data: template } },
+    eventDates: { [DAY(1)]: { ev1: true } }
+  }));
+  await page.reload();
+  await ready(page);
+
+  await page.getByTitle("Recurring tasks").click();
+  await page.getByRole("button", { name: "Edit Daily standup" }).click();
+  await page.getByPlaceholder("Add Subtask").fill("take notes");
+  await page.getByPlaceholder("Add Subtask").press("Enter");
+  await page.keyboard.press("Escape");
+
+  // The template gained a subtask; the already-generated instance keeps its tick
+  // on the first one and gains the new one unchecked.
+  const stored = await page.evaluate((day) => {
+    const raw = JSON.parse(localStorage.getItem("vertea.browser") as string);
+    return (raw.lists[day] as { text: string; subTaskList: { text: string; checked: boolean }[] }[])[0];
+  }, DAY(1) as unknown as string);
+  expect(stored.subTaskList.map((sub) => [sub.text, sub.checked])).toEqual([
+    ["check mail", true],
+    ["take notes", false]
+  ]);
+});
+
+test("a series edit rewrites every stored occurrence, including unloaded days", async ({ page }) => {
+  // DAY(9) is outside the visible week, so its instance is never loaded in the UI.
+  const far = DAY(9);
+  const farInstance = { ...recurringTask("Daily standup"), id: 992, listId: far, repeatingEvent: "ev1" };
+  await page.evaluate((value) => localStorage.setItem("vertea.browser", value), JSON.stringify({
+    config: { ...config(), firstTimeOpen: false },
+    lists: { [far]: [farInstance] },
+    customLists: [],
+    categories: [{ id: "c1", name: "Work", color: "#06b6d4", emoji: "💼", position: 0 }],
+    repeatingEvents: { ev1: recurringEvent },
+    eventDates: { [far]: { ev1: true } }
+  }));
+  await page.reload();
+  await ready(page);
+
+  await page.getByTitle("Recurring tasks").click();
+  await page.getByRole("button", { name: "Edit Daily standup" }).click();
+  await page.locator("[data-todo-title]").dblclick();
+  const title = page.locator("[data-todo-title-input]");
+  await title.fill("Daily sync");
+  await title.press("Enter");
+  await page.keyboard.press("Escape");
+
+  const stored = await page.evaluate((day) => {
+    const raw = JSON.parse(localStorage.getItem("vertea.browser") as string);
+    return (raw.lists[day] as { text: string }[]).map((task) => task.text);
+  }, far as unknown as string);
+  expect(stored).toEqual(["Daily sync"]);
+});
+
+test("the calendar popover highlights the selected day, not today", async ({ page }) => {
+  // Pick a day that is definitely not today, through the day picker's own calendar.
+  const today = Number(DAY().slice(-2));
+  const target = today === 15 ? 16 : 15;
+  const targetId = `${DAY().slice(0, 6)}${String(target).padStart(2, "0")}`;
+
+  await page.getByTitle("Calendar").click();
+  await page.locator("[data-reka-calendar-cell-trigger]").filter({ hasText: new RegExp(`^${target}$`) }).first().click();
+  await expect(page.locator(`#list${targetId}`)).toBeVisible();
+
+  // Close and reopen: the filled cell must be the day the app moved to, and today
+  // must only carry its subtle ring, never the selected fill.
+  await page.keyboard.press("Escape");
+  await page.getByTitle("Calendar").click();
+  const selected = page.locator("[data-reka-calendar-cell-trigger][data-selected]");
+  await expect(selected).toHaveCount(1);
+  await expect(selected).toHaveAttribute("data-value", `${targetId.slice(0, 4)}-${targetId.slice(4, 6)}-${targetId.slice(6)}`);
+});
+
+test("the date control lives in the kebab menu, not the modal header", async ({ page }) => {
+  await addTask(page, "move me");
+  const overlay = await hoverOverlay(page, "move me");
+  await overlay.locator("button").nth(1).click();
+
+  const dialog = page.getByRole("dialog");
+  // The header no longer carries a bare date input; only the date dialog has one.
+  await expect(dialog.locator('header input[type="date"]')).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Task menu" }).click();
+  await page.getByRole("menuitem", { name: "Change date" }).click();
+  const target = DAY(2);
+  await page.locator('input[type="date"]').fill(`${target.slice(0, 4)}-${target.slice(4, 6)}-${target.slice(6)}`);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+
+  // The task followed the date to its new column.
+  await expect(page.locator(`#list${target}`).getByText("move me", { exact: true })).toBeVisible();
+  await expect(page.locator(`#list${DAY()}`).getByText("move me", { exact: true })).toHaveCount(0);
+});
+
+test("an emoji is chosen from the collection, never typed", async ({ page }) => {
+  await page.getByTitle("Settings").click();
+  await page.getByRole("button", { name: "Categories" }).click();
+  await page.getByRole("button", { name: "Add category" }).click();
+  await page.getByPlaceholder("Category name").fill("Work");
+
+  await page.getByTitle("Pick an emoji").click();
+  await page.getByRole("button", { name: "💼" }).click();
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(page.getByPlaceholder("Category name")).toHaveCount(0);
+
+  // Stored as a real emoji, and drawn in front of the name.
+  const stored = await page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem("vertea.browser") as string);
+    return (raw.categories as { name: string; emoji: string }[]).map((c) => [c.name, c.emoji]);
+  });
+  expect(stored).toEqual([["Work", "💼"]]);
+  await expect(page.getByText("💼 Work")).toBeVisible();
+});
+
+test("the support dialog links to Ko-fi", async ({ page }) => {
+  // The support entry lives in the sidebar's collapsed menu, which opens on hover.
+  await page.locator("aside .group").hover();
+  await page.getByRole("button", { name: "Support Us" }).click();
+  const link = page.getByRole("button", { name: /Ko-fi/ });
+  await expect(link).toBeVisible();
+
+  const popup = page.waitForEvent("popup");
+  await link.click();
+  expect((await popup).url()).toBe("https://ko-fi.com/elemental898");
+});
+
+test("a category can be renamed, recoloured and deleted without losing its tasks", async ({ page }) => {
+  await page.evaluate((value) => localStorage.setItem("vertea.browser", value), JSON.stringify({
+    config: { ...config(), firstTimeOpen: false },
+    lists: { [DAY()]: [{ id: 1, text: "keep me", checked: false, listId: DAY(), desc: "", subTaskList: [], priority: 0, category: "c1", time: null, alarm: false, repeatingEvent: null }] },
+    customLists: [],
+    categories: [{ id: "c1", name: "Work", color: "#06b6d4", emoji: "💼", position: 0 }],
+    repeatingEvents: {},
+    eventDates: {}
+  }));
+  await page.reload();
+  await ready(page);
+
+  await page.getByTitle("Settings").click();
+  await page.getByRole("button", { name: "Categories" }).click();
+
+  // Rename through the dialog, not an inline field.
+  await page.getByRole("button", { name: "Edit: Work" }).click();
+  await expect(page.getByPlaceholder("Category name")).toBeVisible();
+  await page.getByPlaceholder("Category name").fill("Job");
+  await page.getByRole("button", { name: "Save" }).click();
+  // The list row and the chip both render `emoji + name`; assert the settings row
+  // strictly and the chip separately.
+  await expect(page.getByRole("listitem").filter({ hasText: "💼 Job" })).toBeVisible();
+  await expect(page.locator(`#list${DAY()}`).locator("[data-category-chip]")).toHaveText("💼 Job");
+
+  // Deleting asks first, then leaves the task intact and unfiled.
+  await page.getByRole("button", { name: "Remove category: Job" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "💼 Job" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  const row = page.locator(`#list${DAY()}`).locator("[data-dragrow]", { hasText: "keep me" });
+  await expect(row).toBeVisible();
+  await expect(row.locator("[data-category-chip]")).toHaveCount(0);
+});
+
+test("search is off by default and turns on from the Experimental tab", async ({ page }) => {
+  // Default config: no search button, and Ctrl+K does nothing.
+  await expect(page.getByTitle("Search")).toHaveCount(0);
+  await page.keyboard.press("Control+k");
+  await expect(page.getByPlaceholder("Search tasks")).toHaveCount(0);
+
+  await page.getByTitle("Settings").click();
+  await page.getByRole("button", { name: "Experimental" }).click();
+  await page.getByText("Search (Ctrl+K)").click();
+  await page.keyboard.press("Escape");
+
+  await expect(page.getByTitle("Search")).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await expect(page.getByPlaceholder("Search tasks")).toBeVisible();
+});
+
+test("interface cues are dark, soft and loud enough", async ({ page }) => {
+  await page.goto("/");
+  // Rendered offline in the page, so this asserts what a speaker receives
+  // rather than the gain numbers in the source.
+  const cues = await page.evaluate(async () => {
+    // A variable path keeps TypeScript from resolving a browser-relative module.
+    const modulePath = "/src/lib/sfx.ts";
+    const mod = await import(/* @vite-ignore */ modulePath);
+    const names = ["complete", "uncomplete", "delete", "reorder", "add"] as const;
+    const out: Record<string, { peakDb: number; attack: number; brightness: number; notes: typeof mod.CUES.add }> = {};
+    for (const name of names) {
+      out[name] = { ...(await mod.measureCue(name)), notes: mod.CUES[name] };
+    }
+    return out;
+  });
+  const names = Object.keys(cues);
+
+  // Every cue clears a laptop's noise floor and none is startling. The whole
+  // set sits near standard system-UI level (about -12 dBFS); a drag landing is
+  // deliberately the quietest thing in the app.
+  for (const name of names) {
+    expect(cues[name].peakDb, `${name} too quiet`).toBeGreaterThan(-21);
+    expect(cues[name].peakDb, `${name} too loud`).toBeLessThan(-8);
+  }
+
+  // Intensity stays in a narrow band: loudness is the main cause of annoyance,
+  // so salience has to come from pitch and rhythm instead.
+  const peaks = names.map((name) => cues[name].peakDb);
+  expect(Math.max(...peaks) - Math.min(...peaks), "cue loudness spread").toBeLessThan(8);
+
+  // The difference between an elegant mallet and a cheap-game beep: almost no
+  // energy up where the ear reads "bite", and an onset slow enough not to click.
+  for (const name of names) {
+    expect(cues[name].brightness, `${name} too bright`).toBeLessThan(0.08);
+    expect(cues[name].attack, `${name} attacks like a click`).toBeGreaterThan(0.012);
+    expect(cues[name].attack, `${name} attacks too slowly`).toBeLessThan(0.08);
+  }
+
+  // Sines alone are ineffective, so every note carries at least one partial,
+  // and nothing sits above the range where age-related hearing loss bites.
+  for (const name of names) {
+    for (const note of cues[name].notes) {
+      expect(note.partials, `${name} needs harmonics`).toBeGreaterThanOrEqual(2);
+      expect(note.freq, `${name} pitched too high`).toBeLessThan(900);
+      expect(note.freq, `${name} pitched too low`).toBeLessThanOrEqual(note.freq);
+      expect(note.freq).toBeGreaterThan(100);
+    }
+  }
+
+  // Each cue must differ in at least two of rhythm, register and shape, or the
+  // pair is confusable when heard without context.
+  for (const a of names) {
+    for (const b of names) {
+      if (a >= b) continue;
+      const diffs = [
+        cues[a].notes.length !== cues[b].notes.length,
+        Math.abs(cues[a].notes[0].freq - cues[b].notes[0].freq) > 40,
+        Math.abs(cues[a].notes[0].dur - cues[b].notes[0].dur) > 0.1
+      ].filter(Boolean).length;
+      expect(diffs, `${a} and ${b} are too alike`).toBeGreaterThanOrEqual(2);
+    }
+  }
+
+  // Completion is the moment worth marking, so it is the loudest cue; a drag
+  // landing is ambient and stays the quietest.
+  expect(cues.complete.peakDb).toBeGreaterThan(cues.reorder.peakDb);
+  expect(cues.reorder.peakDb).toBeLessThan(cues.add.peakDb);
+  expect(cues.reorder.peakDb).toBeLessThan(cues.delete.peakDb);
+});
+
+test("a reorder cue plays on every drop, not once per gesture window", async ({ page }) => {
+  // Count oscillators: each cue builds one per harmonic, so a single reorder
+  // drop is exactly the partial count of its note.
+  await page.evaluate(() => {
+    const state = window as unknown as { __oscillators: number };
+    state.__oscillators = 0;
+    const original = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function (this: AudioContext) {
+      state.__oscillators++;
+      return original.call(this);
+    };
+  });
+
+  await addTask(page, "first drop");
+  await addTask(page, "second drop");
+
+  const dropTask = async () => {
+    const rows = page.locator(`#list${DAY()}`).locator("[data-dragrow]");
+    const source = (await rows.first().boundingBox())!;
+    const target = (await rows.last().boundingBox())!;
+    await page.mouse.move(source.x + 10, source.y + source.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(250); // clear the 150 ms hold threshold
+    await page.mouse.move(source.x + 10, source.y + source.height / 2 + 12);
+    await page.waitForTimeout(60);
+    await page.mouse.move(source.x + 10, target.y + target.height - 2);
+    await page.waitForTimeout(120);
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+  };
+
+  const count = () => page.evaluate(() => (window as unknown as { __oscillators: number }).__oscillators);
+  const before = await count();
+  await dropTask();
+  const afterFirst = await count();
+  await dropTask();
+  const afterSecond = await count();
+
+  expect(afterFirst - before, "first drop plays a cue").toBeGreaterThan(0);
+  // The second drop must add its own cue. A rate limit would swallow it.
+  expect(afterSecond - afterFirst, "second drop plays again").toBeGreaterThan(0);
+  expect(afterSecond - afterFirst).toBe(afterFirst - before);
 });

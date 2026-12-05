@@ -7,7 +7,7 @@ use tauri::{
 };
 
 use crate::db::Db;
-use crate::models::{CustomList, RepeatingEvent, Task};
+use crate::models::{Category, CustomList, RepeatingEvent, SearchHit, Task};
 
 type CmdResult<T> = Result<T, String>;
 
@@ -41,6 +41,11 @@ pub fn delete_list(db: State<'_, Db>, list_id: String) -> CmdResult<()> {
 }
 
 #[tauri::command]
+pub fn search_tasks(db: State<'_, Db>, query: String, limit: Option<u32>) -> CmdResult<Vec<SearchHit>> {
+    db.search_tasks(&query, limit.unwrap_or(50) as usize).map_err(err)
+}
+
+#[tauri::command]
 pub fn rename_list(db: State<'_, Db>, list_id: String, name: String) -> CmdResult<()> {
     db.rename_list(&list_id, &name).map_err(err)
 }
@@ -53,6 +58,21 @@ pub fn get_custom_lists(db: State<'_, Db>) -> CmdResult<Vec<CustomList>> {
 #[tauri::command]
 pub fn save_custom_lists(db: State<'_, Db>, lists: Vec<CustomList>) -> CmdResult<()> {
     db.save_custom_lists(&lists).map_err(err)
+}
+
+#[tauri::command]
+pub fn sync_repeating_instances(db: State<'_, Db>, id: String, template: Task) -> CmdResult<()> {
+    db.sync_repeating_instances(&id, &template).map_err(err)
+}
+
+#[tauri::command]
+pub fn get_categories(db: State<'_, Db>) -> CmdResult<Vec<Category>> {
+    db.get_categories().map_err(err)
+}
+
+#[tauri::command]
+pub fn save_categories(db: State<'_, Db>, categories: Vec<Category>) -> CmdResult<()> {
+    db.save_categories(&categories).map_err(err)
 }
 
 #[tauri::command]

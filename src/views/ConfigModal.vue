@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref } from "vue";
-import { PhBell, PhCloudArrowDown, PhCloudArrowUp, PhEye, PhGlobe, PhChartPie, PhPlay, PhShuffle, PhSliders, PhXCircle } from "@phosphor-icons/vue";
+import { PhBell, PhCloudArrowDown, PhCloudArrowUp, PhEye, PhFlask, PhGlobe, PhChartPie, PhPlay, PhShuffle, PhSliders, PhTag, PhXCircle } from "@phosphor-icons/vue";
+import CategoriesTab from "./config/CategoriesTab.vue";
 import BaseModal from "../components/BaseModal.vue";
 import ConfirmModal from "../components/ConfirmModal.vue";
 import type { Config } from "../types";
@@ -12,16 +13,18 @@ import { useI18n } from "vue-i18n";
 import { disable as disableAutostart, enable as enableAutostart } from "@tauri-apps/plugin-autostart";
 import { applyTrayIcon, syncTrayMenu } from "../lib/tray";
 
-type Tab = "general" | "behavior" | "display" | "notifications" | "data" | "language";
+type Tab = "general" | "categories" | "behavior" | "display" | "notifications" | "data" | "language" | "experimental";
 const tab = ref<Tab>("general");
 const clearOpen = ref(false);
 const tabs: { id: Tab; label: string; icon: unknown }[] = [
   { id: "general", label: "settings.general", icon: PhSliders },
+  { id: "categories", label: "categories.manage", icon: PhTag },
   { id: "behavior", label: "settings.behavior", icon: PhShuffle },
   { id: "display", label: "settings.display", icon: PhEye },
   { id: "notifications", label: "settings.notifications", icon: PhBell },
   { id: "data", label: "settings.data", icon: PhChartPie },
-  { id: "language", label: "settings.language", icon: PhGlobe }
+  { id: "language", label: "settings.language", icon: PhGlobe },
+  { id: "experimental", label: "settings.experimental", icon: PhFlask }
 ];
 
 const soundOptions = ["none", "pop", "bell", "soft-bell", "soft", "tiny", "piano", "positive", "metal"];
@@ -137,6 +140,10 @@ function play() {
           </label>
         </template>
 
+        <template v-else-if="tab === 'categories'">
+          <CategoriesTab />
+        </template>
+
         <template v-else-if="tab === 'behavior'">
           <label class="flex items-center justify-between py-2">
             <span>{{ $t("settings.moveOldTasks") }}</span>
@@ -193,6 +200,28 @@ function play() {
           <label class="flex items-center justify-between py-2">
             <span>{{ $t("settings.fullscreenToDoModal") }}</span>
             <input type="checkbox" class="h-4 w-4" :checked="config.fullscreenToDoModal" @change="set('fullscreenToDoModal', ($event.target as HTMLInputElement).checked)" />
+          </label>
+        </template>
+
+        <template v-else-if="tab === 'experimental'">
+          <p class="m-0 py-2 text-xs text-gray-500">{{ $t("settings.experimentalHint") }}</p>
+          <label class="flex items-center justify-between py-2">
+            <span>{{ $t("settings.interfaceSounds") }}</span>
+            <input
+              type="checkbox"
+              class="h-4 w-4"
+              :checked="config.interfaceSounds"
+              @change="set('interfaceSounds', ($event.target as HTMLInputElement).checked)"
+            />
+          </label>
+          <label class="flex items-center justify-between py-2">
+            <span>{{ $t("settings.experimentalSearch") }}</span>
+            <input
+              type="checkbox"
+              class="h-4 w-4"
+              :checked="config.experimentalSearch"
+              @change="set('experimentalSearch', ($event.target as HTMLInputElement).checked)"
+            />
           </label>
         </template>
 

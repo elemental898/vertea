@@ -18,7 +18,7 @@ A browser build is available too.
 > features. All credit for the original app belongs to its author; Vertea is licensed under
 > the GPL, same as upstream.
 
-![Vertea](public/icon.png)
+![Vertea](docs/screenshot.png)
 
 ## Features
 
@@ -35,6 +35,8 @@ A browser build is available too.
 - Recurring tasks
 - Notifications and reminders
 - Import/export of legacy `.wtdb` backups
+- Categories with a colour and an emoji
+- Task priorities
 
 ## Install
 
@@ -55,6 +57,10 @@ distribution.
 
 Vertea is also a normal web app — `npm run build` writes a static `dist/` that can be
 served from any static host.
+
+> **Unsigned builds.** The Windows and macOS installers are not code-signed, so the OS
+> will warn on first launch. On Windows choose **More info → Run anyway**; on macOS
+> right-click the app and choose **Open**. The Linux packages are unaffected.
 
 ## Tech stack
 
@@ -119,8 +125,8 @@ grab an issue, fix a bug, improve a feature, or translate the app into your lang
 - **Translations:** base file is [`src/i18n/locales/en.json`](src/i18n/locales/en.json) —
   copy it, translate, and PR the new file named with your
   [language code](https://gist.github.com/Josantonius/b455e315bc7f790d14b136d61d9ae469)
-- **Sponsoring:** Vertea accepts no sponsorships. If the app is useful to you, please support the
-  [original WeekToDo project](https://github.com/manuelernestog/weektodo) instead
+- **Supporting:** [Ko-fi](https://ko-fi.com/elemental898) covers the coffee. Stars, bug reports and
+  translations are just as useful — this is a one-person project.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) for more details.
 

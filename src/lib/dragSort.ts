@@ -15,6 +15,8 @@ import { newTask } from "../types";
 import { activeTodo } from "../stores/ui";
 import { customLists, insertTodo, saveCustomLists, saveList, todoLists } from "../stores/todoLists";
 import { refreshDayNotifications } from "./notifications";
+import { playCue } from "./sfx";
+import { config } from "../stores/config";
 
 export type DragKind = "task" | "list";
 
@@ -305,6 +307,8 @@ function beginDrag(hooks: Hooks): void {
       release();
       return;
     }
+    // One cue per landing, not per pointer event.
+    if (commit) playCue("reorder", config.interfaceSounds);
     const done = commit ? hooks.commit() : hooks.cancel();
     void done.finally(release);
   };

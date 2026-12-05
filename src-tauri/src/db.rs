@@ -5,9 +5,9 @@ use chrono::Local;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 
-use crate::models::{CustomList, LegacyCustomList, RepeatingEvent, SubTask, Task};
+use crate::models::{Category, CustomList, LegacyCustomList, RepeatingEvent, SearchHit, SubTask, Task};
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 const CONFIG_KEY: &str = "config";
 
 pub struct Db {
@@ -27,6 +27,18 @@ impl Db {
     }
 
     fn init(conn: Connection) -> rusqlite::Result<Self> {
+        // SQLite's built-in lower() folds ASCII only, while the browser build folds
+        // with JS toLowerCase(). Register a Unicode fold so both searches agree.
+        conn.create_scalar_function(
+            "lower_unicode",
+            1,
+            rusqlite::functions::FunctionFlags::SQLITE_UTF8
+                | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
+            |ctx| {
+                let value: Option<String> = ctx.get(0)?;
+                Ok(value.map(|text| text.to_lowercase()))
+            },
+        )?;
         conn.execute_batch(
             "PRAGMA foreign_keys = ON;
              PRAGMA journal_mode = WAL;
@@ -54,7 +66,15 @@ impl Db {
             )
             .optional()?;
         match raw {
-            Some(raw) => Ok(serde_json::from_str(&raw).unwrap_or_else(|_| default_config())),
+            Some(raw) => {
+                // An older install's stored JSON lacks keys added since; fill them
+                // and persist so the read that follows is already complete.
+                let mut config: Value = serde_json::from_str(&raw).unwrap_or_else(|_| default_config());
+                migrate_config(&mut config);
+                drop(conn);
+                self.save_config(&config)?;
+                Ok(config)
+            }
             None => {
                 let config = default_config();
                 conn.execute(
@@ -93,11 +113,10 @@ impl Db {
         Self::ensure_list(&conn, list_id)?;
         let mut tasks = {
             let mut stmt = conn.prepare(
-                "SELECT id, text, checked, description, color, priority, time, alarm, repeating_event, tags
+                "SELECT id, text, checked, description, priority, category, time, alarm, repeating_event
                  FROM tasks WHERE list_id = ?1 ORDER BY position, id",
             )?;
             let rows = stmt.query_map([list_id], |row| {
-                let tags: String = row.get(9)?;
                 Ok(Task {
                     id: Some(row.get(0)?),
                     text: row.get(1)?,
@@ -105,12 +124,11 @@ impl Db {
                     list_id: list_id.to_string(),
                     desc: row.get(3)?,
                     sub_task_list: Vec::new(),
-                    color: row.get(4)?,
-                    priority: row.get(5)?,
+                    priority: row.get(4)?,
+                    category: row.get(5)?,
                     time: row.get(6)?,
                     alarm: row.get(7)?,
                     repeating_event: row.get(8)?,
-                    tags: serde_json::from_str(&tags).unwrap_or_default(),
                 })
             })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
@@ -155,20 +173,19 @@ impl Db {
         tx.execute("DELETE FROM tasks WHERE list_id = ?1", [list_id])?;
         for (position, task) in tasks.iter().enumerate() {
             tx.execute(
-                "INSERT INTO tasks(list_id, position, text, checked, description, color, priority, time, alarm, repeating_event, tags)
-                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                "INSERT INTO tasks(list_id, position, text, checked, description, priority, category, time, alarm, repeating_event)
+                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     list_id,
                     position as i64,
                     task.text,
                     task.checked,
                     task.desc,
-                    task.color,
                     task.priority,
+                    task.category,
                     task.time,
                     task.alarm,
                     task.repeating_event,
-                    serde_json::to_string(&task.tags).unwrap_or_else(|_| "[]".into()),
                 ],
             )?;
             let task_id = tx.last_insert_rowid();
@@ -232,6 +249,104 @@ impl Db {
         for id in existing {
             if !keep.contains(&id) {
                 tx.execute("DELETE FROM lists WHERE id = ?1", [id])?;
+            }
+        }
+        tx.commit()
+    }
+
+    /// Rewrite every stored instance of a series in place.
+    ///
+    /// Covers days that are not loaded into the UI, and keeps per-instance
+    /// progress: a subtask already ticked on an instance stays ticked as long as
+    /// its position survives the edit.
+    pub fn sync_repeating_instances(&self, id: &str, template: &Task) -> rusqlite::Result<()> {
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+        let task_ids: Vec<i64> = {
+            let mut stmt = tx.prepare("SELECT id FROM tasks WHERE repeating_event = ?1")?;
+            let rows = stmt.query_map([id], |row| row.get(0))?;
+            rows.collect::<rusqlite::Result<Vec<i64>>>()?
+        };
+        for task_id in task_ids {
+            tx.execute(
+                "UPDATE tasks SET text = ?2, description = ?3, priority = ?4, category = ?5,
+                   time = ?6, alarm = ?7 WHERE id = ?1",
+                params![
+                    task_id,
+                    template.text,
+                    template.desc,
+                    template.priority,
+                    template.category,
+                    template.time,
+                    template.alarm,
+                ],
+            )?;
+            let previous: Vec<(bool,)> = {
+                let mut stmt =
+                    tx.prepare("SELECT checked FROM subtasks WHERE task_id = ?1 ORDER BY position, id")?;
+                let rows = stmt.query_map([task_id], |row| Ok((row.get(0)?,)))?;
+                rows.collect::<rusqlite::Result<Vec<_>>>()?
+            };
+            tx.execute("DELETE FROM subtasks WHERE task_id = ?1", [task_id])?;
+            for (position, sub) in template.sub_task_list.iter().enumerate() {
+                let checked = previous.get(position).map(|row| row.0).unwrap_or(false);
+                tx.execute(
+                    "INSERT INTO subtasks(task_id, position, text, checked) VALUES(?1, ?2, ?3, ?4)",
+                    params![task_id, position as i64, sub.text, checked],
+                )?;
+            }
+        }
+        tx.commit()
+    }
+
+    // ---------------------------------------------------------- categories
+
+    pub fn get_categories(&self) -> rusqlite::Result<Vec<Category>> {
+        let conn = self.lock();
+        let mut stmt =
+            conn.prepare("SELECT id, name, color, emoji, position FROM categories ORDER BY position, id")?;
+        let rows = stmt.query_map([], |row| {
+            Ok(Category {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                color: row.get(2)?,
+                emoji: row.get(3)?,
+                position: row.get(4)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    pub fn save_categories(&self, categories: &[Category]) -> rusqlite::Result<()> {
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+        for (index, category) in categories.iter().enumerate() {
+            tx.execute(
+                "INSERT INTO categories(id, name, color, emoji, position) VALUES(?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(id) DO UPDATE SET name = excluded.name, color = excluded.color,
+                   emoji = excluded.emoji, position = excluded.position",
+                params![category.id, category.name, category.color, category.emoji, index as i64],
+            )?;
+        }
+        let keep: Vec<String> = categories.iter().map(|c| c.id.clone()).collect();
+        let existing: Vec<String> = {
+            let mut stmt = tx.prepare("SELECT id FROM categories")?;
+            let rows = stmt.query_map([], |row| row.get(0))?;
+            rows.collect::<rusqlite::Result<Vec<String>>>()?
+        };
+        for id in existing {
+            if !keep.contains(&id) {
+                // Detach the tasks wearing it instead of leaving dangling ids.
+                tx.execute("UPDATE tasks SET category = NULL WHERE category = ?1", [&id])?;
+                // Series templates carry a category too; left alone, the next
+                // series edit would hand the deleted id back to its instances.
+                tx.execute(
+                    "UPDATE repeating_events
+                     SET data = json_set(data, '$.category', NULL)
+                     WHERE json_extract(data, '$.category') = ?1",
+                    [&id],
+                )?;
+                tx.execute("DELETE FROM categories WHERE id = ?1", [&id])?;
             }
         }
         tx.commit()
@@ -368,6 +483,7 @@ impl Db {
         Ok(json!({
             "config": config.to_string(),
             "customTodoListIds": serde_json::to_string(&legacy_custom).unwrap_or_else(|_| "[]".into()),
+            "categories": serde_json::to_value(self.get_categories()?).unwrap_or(Value::Array(vec![])),
             "todoLists": todo_lists,
             "repeating_events": events,
             "repeating_events_by_date": dates,
@@ -414,6 +530,15 @@ impl Db {
             self.save_custom_lists(&lists)?;
         }
 
+        if let Some(categories) = data.get("categories") {
+            let parsed = match categories {
+                Value::String(text) => serde_json::from_str(text).unwrap_or(Value::Array(vec![])),
+                value => value.clone(),
+            };
+            let categories: Vec<Category> = serde_json::from_value(parsed).unwrap_or_default();
+            self.save_categories(&categories)?;
+        }
+
         if let Some(Value::Object(todo_lists)) = data.get("todoLists") {
             for (list_id, value) in todo_lists {
                 let tasks: Vec<Task> = serde_json::from_value(value.clone()).unwrap_or_default();
@@ -444,6 +569,37 @@ impl Db {
         Ok(())
     }
 
+    pub fn search_tasks(&self, query: &str, limit: usize) -> rusqlite::Result<Vec<SearchHit>> {
+        let trimmed = query.trim();
+        // The palette enforces the 2-character floor; the data layer stays general
+        // because a lone `%` or `_` is a legitimate literal search.
+        if limit == 0 || trimmed.is_empty() {
+            return Ok(Vec::new());
+        }
+        let pattern = format!("%{}%", escape_like(&trimmed.to_lowercase()));
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT t.list_id, t.position, t.text, t.checked
+             FROM tasks t
+             WHERE lower_unicode(t.text) LIKE ?1 ESCAPE '\\'
+                OR lower_unicode(t.description) LIKE ?1 ESCAPE '\\'
+                OR EXISTS (SELECT 1 FROM categories c
+                           WHERE c.id = t.category AND lower_unicode(c.name) LIKE ?1 ESCAPE '\\')
+                OR EXISTS (SELECT 1 FROM subtasks s WHERE s.task_id = t.id AND lower_unicode(s.text) LIKE ?1 ESCAPE '\\')
+             ORDER BY t.checked ASC, t.list_id ASC, t.position ASC
+             LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![pattern, limit as i64], |row| {
+            Ok(SearchHit {
+                list_id: row.get(0)?,
+                index: row.get(1)?,
+                text: row.get(2)?,
+                checked: row.get(3)?,
+            })
+        })?;
+        rows.collect()
+    }
+
     pub fn clear_all_data(&self) -> rusqlite::Result<()> {
         let conn = self.lock();
         conn.execute_batch(
@@ -452,6 +608,7 @@ impl Db {
              DELETE FROM lists;
              DELETE FROM repeating_event_dates;
              DELETE FROM repeating_events;
+             DELETE FROM categories;
              DELETE FROM settings;",
         )?;
         Ok(())
@@ -469,6 +626,17 @@ impl Task {
     fn to_json_string(&self) -> String {
         serde_json::to_string(self).unwrap_or_else(|_| "{}".into())
     }
+}
+
+fn escape_like(query: &str) -> String {
+    let mut out = String::with_capacity(query.len());
+    for ch in query.chars() {
+        if matches!(ch, '\\' | '%' | '_') {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out
 }
 
 pub fn is_day_list(id: &str) -> bool {
@@ -489,6 +657,13 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
                 kind TEXT NOT NULL CHECK(kind IN ('day','custom')),
                 position INTEGER NOT NULL DEFAULT 0
             );
+            CREATE TABLE IF NOT EXISTS categories (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL DEFAULT '',
+                color TEXT NOT NULL DEFAULT '',
+                emoji TEXT NOT NULL DEFAULT '',
+                position INTEGER NOT NULL DEFAULT 0
+            );
             CREATE TABLE IF NOT EXISTS tasks (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 list_id TEXT NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
@@ -496,12 +671,11 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
                 text TEXT NOT NULL,
                 checked INTEGER NOT NULL DEFAULT 0,
                 description TEXT NOT NULL DEFAULT '',
-                color TEXT NOT NULL DEFAULT 'none',
                 priority INTEGER NOT NULL DEFAULT 0,
+                category TEXT,
                 time TEXT,
                 alarm INTEGER NOT NULL DEFAULT 0,
-                repeating_event TEXT,
-                tags TEXT NOT NULL DEFAULT '[]'
+                repeating_event TEXT
             );
             CREATE INDEX IF NOT EXISTS tasks_list ON tasks(list_id, position);
             CREATE TABLE IF NOT EXISTS subtasks (
@@ -526,6 +700,15 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
                 PRIMARY KEY(date, event_id)
             );",
         )?;
+        // A v1 database was created with `color`/`tags` columns. They never shipped,
+        // so they are dropped rather than migrated.
+        if version == 1 {
+            conn.execute_batch(
+                "ALTER TABLE tasks ADD COLUMN category TEXT;
+                 ALTER TABLE tasks DROP COLUMN color;
+                 ALTER TABLE tasks DROP COLUMN tags;",
+            )?;
+        }
         conn.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
     }
     Ok(())
@@ -567,7 +750,9 @@ pub fn default_config() -> Value {
         "fullscreenToDoModal": false,
         "weekStartOnMonday": true,
         "lastDayOpened": today,
-        "reportErrors": false
+        "reportErrors": false,
+        "experimentalSearch": false,
+        "interfaceSounds": true
     })
 }
 
@@ -623,6 +808,8 @@ pub fn migrate_config(config: &mut Value) {
         fill(object, "weekStartOnMonday", json!(true));
     }
     fill(object, "lastDayOpened", json!(today_dash));
+    fill(object, "experimentalSearch", json!(false));
+    fill(object, "interfaceSounds", json!(true));
 }
 
 #[cfg(test)]
@@ -646,9 +833,40 @@ mod tests {
                     checked: false,
                 },
             ],
-            color: "#77e785".into(),
             time: Some("16:20".into()),
             ..Task::default()
+        }
+    }
+
+    #[test]
+    fn syncing_a_series_rewrites_every_instance_and_keeps_subtask_progress() {
+        let db = Db::open_in_memory().unwrap();
+        // A past day and a day far outside what the UI ever loads.
+        db.save_list("20260101", &[sample_task("old", "20260101")]).unwrap();
+        db.save_list("20991231", &[sample_task("future", "20991231")]).unwrap();
+        for list in ["20260101", "20991231"] {
+            let conn = db.lock();
+            conn.execute(
+                "UPDATE tasks SET repeating_event = 'ev1' WHERE list_id = ?1",
+                [list],
+            )
+            .unwrap();
+        }
+
+        let mut template = sample_task("renamed", "");
+        template.priority = 3;
+        template.sub_task_list[1].text = "renamed sub".into();
+        db.sync_repeating_instances("ev1", &template).unwrap();
+
+        for list in ["20260101", "20991231"] {
+            let loaded = db.load_list(list).unwrap();
+            assert_eq!(loaded.len(), 1, "list {list}");
+            assert_eq!(loaded[0].text, "renamed", "list {list}");
+            assert_eq!(loaded[0].priority, 3, "list {list}");
+            // Position 0 keeps its pre-existing tick; position 1 was never ticked.
+            assert!(loaded[0].sub_task_list[0].checked, "list {list}");
+            assert!(!loaded[0].sub_task_list[1].checked, "list {list}");
+            assert_eq!(loaded[0].sub_task_list[1].text, "renamed sub", "list {list}");
         }
     }
 
@@ -703,6 +921,11 @@ mod tests {
         db.save_list(list, &[sample_task("task", list)]).unwrap();
         db.save_custom_lists(&[CustomList { id: "c1".into(), name: "Custom".into(), position: 0 }])
             .unwrap();
+        db.save_categories(&[
+            Category { id: "w1".into(), name: "Work".into(), color: "#06b6d4".into(), emoji: "💼".into(), position: 0 },
+            Category { id: "h1".into(), name: "Home".into(), color: "#77e785".into(), emoji: "".into(), position: 1 },
+        ])
+        .unwrap();
         db.save_list("c1", &[sample_task("custom task", "c1")]).unwrap();
         let event = RepeatingEvent {
             id: "42".into(),
@@ -731,6 +954,74 @@ mod tests {
         assert_eq!(restored.load_repeating_events().unwrap()["42"].id, "42");
         assert!(restored.load_event_dates(list).unwrap().contains_key("42"));
         assert_eq!(restored.get_config().unwrap()["darkTheme"], json!(true));
+        let categories = restored.get_categories().unwrap();
+        assert_eq!(categories.len(), 2);
+        assert_eq!(categories[0].name, "Work");
+        assert_eq!(categories[1].emoji, "");
+    }
+
+    #[test]
+    fn categories_save_reorders_and_detaches_removed_ones() {
+        let db = Db::open_in_memory().unwrap();
+        let list = "20261205";
+        db.save_categories(&[
+            Category { id: "a".into(), name: "A".into(), color: "#111111".into(), emoji: "🅰".into(), position: 0 },
+            Category { id: "b".into(), name: "B".into(), color: "#222222".into(), emoji: "🅱".into(), position: 1 },
+        ])
+        .unwrap();
+        let mut task = sample_task("wears A", list);
+        task.category = Some("a".into());
+        db.save_list(list, &[task]).unwrap();
+
+        // Reordering writes position by index, not by the value the caller sent.
+        db.save_categories(&[
+            Category { id: "b".into(), name: "B renamed".into(), color: "#222222".into(), emoji: "🅱".into(), position: 9 },
+            Category { id: "a".into(), name: "A".into(), color: "#111111".into(), emoji: "🅰".into(), position: 9 },
+        ])
+        .unwrap();
+        let loaded = db.get_categories().unwrap();
+        assert_eq!(loaded[0].id, "b");
+        assert_eq!(loaded[0].name, "B renamed");
+        assert_eq!(loaded[1].position, 1);
+
+        // Deleting the category a task wears must detach it, not leave a phantom id.
+        db.save_categories(&[Category { id: "b".into(), name: "B renamed".into(), color: "#222222".into(), emoji: "🅱".into(), position: 0 }])
+            .unwrap();
+        assert_eq!(db.get_categories().unwrap().len(), 1);
+        assert_eq!(db.get_categories().unwrap()[0].id, "b");
+        assert_eq!(db.load_list(list).unwrap()[0].category, None);
+    }
+
+    #[test]
+    fn a_v1_database_migrates_to_categories() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE lists (id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '',
+               kind TEXT NOT NULL CHECK(kind IN ('day','custom')), position INTEGER NOT NULL DEFAULT 0);
+             CREATE TABLE tasks (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               list_id TEXT NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+               position INTEGER NOT NULL, text TEXT NOT NULL,
+               checked INTEGER NOT NULL DEFAULT 0, description TEXT NOT NULL DEFAULT '',
+               color TEXT NOT NULL DEFAULT 'none', priority INTEGER NOT NULL DEFAULT 0,
+               time TEXT, alarm INTEGER NOT NULL DEFAULT 0, repeating_event TEXT,
+               tags TEXT NOT NULL DEFAULT '[]');
+             PRAGMA user_version = 1;",
+        )
+        .unwrap();
+        conn.execute("INSERT INTO lists(id, kind) VALUES('20261205','day')", [])
+            .unwrap();
+        conn.execute(
+            "INSERT INTO tasks(list_id, position, text, color, tags) VALUES('20261205', 0, 'kept', '#fff', '[\"Old\"]')",
+            [],
+        )
+        .unwrap();
+
+        let db = Db::init(conn).unwrap();
+        let tasks = db.load_list("20261205").unwrap();
+        assert_eq!(tasks[0].text, "kept");
+        assert_eq!(tasks[0].category, None);
+        assert!(db.get_categories().unwrap().is_empty());
     }
 
     #[test]
@@ -792,6 +1083,9 @@ mod tests {
         assert_eq!(config["columns"], json!(7));
         assert!(config.get("lastDayOpened").is_some());
         assert!(config.get("moveCompletedSubTaskToBottom").is_some());
+        // New opt-ins must arrive off/on without touching an existing key.
+        assert_eq!(config["experimentalSearch"], json!(false));
+        assert_eq!(config["interfaceSounds"], json!(true));
     }
 
     #[test]
@@ -799,5 +1093,88 @@ mod tests {
         assert!(is_day_list("20261205"));
         assert!(!is_day_list("20261205T1010101"));
         assert!(!is_day_list("custom"));
+    }
+
+    #[test]
+    fn search_matches_text_description_category_and_subtasks() {
+        let db = Db::open_in_memory().unwrap();
+        db.save_categories(&[Category {
+            id: "c1".into(),
+            name: "Work".into(),
+            color: "#06b6d4".into(),
+            emoji: "💼".into(),
+            position: 0,
+        }])
+        .unwrap();
+        let mut tagged = sample_task("ship it", "20261205");
+        tagged.category = Some("c1".into());
+        db.save_list("20261205", &[tagged, sample_task("call mum", "20261205")])
+            .unwrap();
+
+        assert_eq!(db.search_tasks("ship", 50).unwrap().len(), 1);
+        // Case folding is Unicode-wide and must match the browser build.
+        assert_eq!(db.search_tasks("work", 50).unwrap()[0].text, "ship it");
+        assert_eq!(db.search_tasks("WORK", 50).unwrap()[0].text, "ship it");
+        assert_eq!(db.search_tasks("notes", 50).unwrap().len(), 2); // sample desc, both tasks
+        assert_eq!(db.search_tasks("two", 50).unwrap().len(), 2); // sample subtask, both tasks
+
+        // A category name with an accent must fold like the browser build.
+        db.save_categories(&[Category {
+            id: "c2".into(),
+            name: "Épico".into(),
+            color: "#f97316".into(),
+            emoji: "🔥".into(),
+            position: 1,
+        }])
+        .unwrap();
+        let mut accented = sample_task("accented", "20261205");
+        accented.category = Some("c2".into());
+        db.save_list("20261205", &[accented]).unwrap();
+        assert_eq!(db.search_tasks("épico", 50).unwrap().len(), 1);
+
+        // A task pointing at a category that no longer exists must not match.
+        let mut orphan = sample_task("orphan", "20261205");
+        orphan.category = Some("gone".into());
+        db.save_list("20261205", &[orphan]).unwrap();
+        assert!(db.search_tasks("gone", 50).unwrap().is_empty());
+    }
+
+    #[test]
+    fn subtask_matches_are_scoped_to_their_task() {
+        let db = Db::open_in_memory().unwrap();
+        let mut with_sub = sample_task("task with subtask", "20261205");
+        with_sub.sub_task_list = vec![SubTask {
+            id: None,
+            text: "distinctive".into(),
+            checked: false,
+        }];
+        let mut bare = sample_task("task without subtasks", "20261205");
+        bare.sub_task_list = Vec::new();
+        db.save_list("20261205", &[with_sub, bare]).unwrap();
+
+        let hits = db.search_tasks("distinctive", 50).unwrap();
+        assert_eq!(hits.len(), 1, "a subtask must not match unrelated tasks");
+        assert_eq!(hits[0].text, "task with subtask");
+    }
+
+    #[test]
+    fn search_escapes_wildcards_and_orders_unchecked_first() {
+        let db = Db::open_in_memory().unwrap();
+        let mut done = sample_task("100% task", "20261205");
+        done.checked = true;
+        db.save_list(
+            "20261205",
+            &[done, sample_task("100% open", "20261205")],
+        )
+        .unwrap();
+
+        assert_eq!(db.search_tasks("100%", 50).unwrap().len(), 2);
+        assert_eq!(db.search_tasks("%", 50).unwrap().len(), 2); // literal, not wildcard: only the "100%" rows
+        assert_eq!(db.search_tasks("_", 50).unwrap().len(), 0); // no task text contains an underscore
+        assert!(db.search_tasks("   ", 50).unwrap().is_empty()); // blank queries never scan
+        assert!(db.search_tasks("100%", 0).unwrap().is_empty()); // limit 0 means no results
+        let hits = db.search_tasks("100%", 1).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert!(!hits[0].checked, "unchecked ranks first");
     }
 }

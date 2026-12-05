@@ -1,9 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-fn default_color() -> String {
-    "none".into()
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SubTask {
@@ -30,12 +26,10 @@ pub struct Task {
     pub desc: String,
     #[serde(default)]
     pub sub_task_list: Vec<SubTask>,
-    #[serde(default = "default_color")]
-    pub color: String,
     #[serde(default)]
     pub priority: i64,
-    #[serde(default)]
-    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
     #[serde(default)]
     pub time: Option<String>,
     #[serde(default)]
@@ -53,9 +47,8 @@ impl Default for Task {
             list_id: String::new(),
             desc: String::new(),
             sub_task_list: Vec::new(),
-            color: default_color(),
             priority: 0,
-            tags: Vec::new(),
+            category: None,
             time: None,
             alarm: false,
             repeating_event: None,
@@ -98,6 +91,22 @@ pub struct CustomList {
     pub position: i64,
 }
 
+/// A named, coloured, emoji-tagged bucket. Tasks reference one by id, so a
+/// rename or recolour shows up everywhere without touching a task row.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Category {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub color: String,
+    #[serde(default)]
+    pub emoji: String,
+    #[serde(default)]
+    pub position: i64,
+}
+
 /// Shape used by legacy `.wtdb` backups for custom lists.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -106,4 +115,15 @@ pub struct LegacyCustomList {
     pub list_id: String,
     #[serde(default)]
     pub list_name: String,
+}
+
+/// One search result. Deliberately not a `Task`: the frontend must reopen the
+/// task it already holds in memory, not a detached copy.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHit {
+    pub list_id: String,
+    pub index: i64,
+    pub text: String,
+    pub checked: bool,
 }
