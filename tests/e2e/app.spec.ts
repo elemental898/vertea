@@ -474,7 +474,7 @@ test.describe("Filter by tag", () => {
     await expect(page.getByRole("button", { name: "Filter by tag" })).toBeVisible();
   });
 
-  test("deleting the last tagged task still leaves a way to clear the filter", async ({ page }) => {
+  test("a filter outlives the tag it filters on and can still be cleared", async ({ page }) => {
     await addTask(page, "tagged work");
     await addTask(page, "plain task");
     const overlay = await hoverOverlay(page, "tagged work");
@@ -488,14 +488,18 @@ test.describe("Filter by tag", () => {
     await page.getByRole("menuitemcheckbox", { name: "Work" }).click();
     await page.keyboard.press("Escape");
 
-    // Remove the only task carrying the filtered tag. The filter must not outlive
-    // the tag into a state where no row is clickable and no clear button exists.
+    // Remove the only task carrying the filtered tag. Every remaining row stays
+    // dimmed, so the filter itself must remain visible and clearable.
     const tagged = await hoverOverlay(page, "tagged work");
     await tagged.locator("button").nth(2).click();
 
     const column = page.locator(`#list${DAY()}`);
-    await expect(column.locator("li", { hasText: "plain task" })).not.toHaveClass(/opacity-25/);
+    await expect(column.locator("li", { hasText: "plain task" })).toHaveClass(/opacity-25/);
+    // The tag is gone from every list, so the funnel menu has nothing to offer,
+    // but the active chip and the clear button must both survive.
     await expect(page.getByRole("button", { name: "Filter by tag" })).toBeHidden();
+    await page.getByRole("button", { name: "Clear filter" }).click();
+    await expect(column.locator("li", { hasText: "plain task" })).not.toHaveClass(/opacity-25/);
   });
 
   test("drag still lands correctly while a filter is active", async ({ page }) => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from "vue";
+import { computed } from "vue";
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
@@ -7,21 +7,17 @@ import {
   DropdownMenuRoot,
   DropdownMenuTrigger
 } from "reka-ui";
-import { PhFunnel, PhFunnelX } from "@phosphor-icons/vue";
+import { PhFunnel, PhFunnelX, PhX } from "@phosphor-icons/vue";
 import { allTags } from "../lib/tags";
 import { activeTags } from "../stores/ui";
 import { todoLists } from "../stores/todoLists";
 
 const tags = computed(() => allTags(todoLists));
 const filtering = computed(() => activeTags.value.length > 0);
-
-/** A filter that outlives its tag would dim every row with no way to clear it. */
-watch(tags, (current) => {
-  const live = new Set(current.map((tag) => tag.toLowerCase()));
-  const next = activeTags.value.filter((tag) => live.has(tag.toLowerCase()));
-  if (next.length !== activeTags.value.length) activeTags.value = next;
-});
-
+/** Removes one active tag; the bar outlives its tags so this always has a target. */
+function drop(tag: string) {
+  activeTags.value = activeTags.value.filter((existing) => existing !== tag);
+}
 function isSelected(tag: string): boolean {
   const needle = tag.toLowerCase();
   return activeTags.value.some((existing) => existing.toLowerCase() === needle);
@@ -43,7 +39,7 @@ function clear() {
 
 <template>
   <div v-if="tags.length || filtering" class="flex flex-wrap items-center gap-2 px-3 py-1.5">
-    <DropdownMenuRoot>
+    <DropdownMenuRoot v-if="tags.length">
       <DropdownMenuTrigger as-child>
         <button
           type="button"
@@ -74,8 +70,18 @@ function clear() {
       <span
         v-for="tag in activeTags"
         :key="tag"
-        class="rounded bg-black/5 px-1.5 py-0.5 text-xs dark:bg-white/10"
-      >{{ tag }}</span>
+        class="inline-flex items-center gap-1 rounded bg-black/5 px-1.5 py-0.5 text-xs dark:bg-white/10"
+      >
+        {{ tag }}
+        <button
+          type="button"
+          class="rounded p-0.5 opacity-60 hover:opacity-100"
+          :aria-label="`${$t('tags.removeTag')}: ${tag}`"
+          @click="drop(tag)"
+        >
+          <PhX :size="10" />
+        </button>
+      </span>
       <button
         type="button"
         class="rounded p-1.5 text-gray-500 hover:bg-black/5 hover:text-black dark:hover:bg-white/10 dark:hover:text-white"
