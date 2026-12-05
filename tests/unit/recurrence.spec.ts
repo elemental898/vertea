@@ -37,6 +37,11 @@ describe("recurrence", () => {
     expect(parseRule(buildRule(monthly, "20261205")!.toString()).daysOfMonth).toBe("1,15");
   });
 
+  it("includes an occurrence on the lower bound date", () => {
+    const dates = expandRule("DTSTART:20260101T000000Z\nRRULE:FREQ=DAILY", new Date(2026, 11, 5), new Date(2026, 11, 6));
+    expect(dates).toContain("20261205");
+  });
+
   it("honours occurrence counts", () => {
     const rule = buildRule(draft({ occurrencesType: "ocurrences", occurrences: 3 }), "20261205")!;
     expect(rule.all()).toHaveLength(3);

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
-import { PhAlarm, PhCheckCircle, PhCircle } from "@phosphor-icons/vue";
+import { PhCheckCircle, PhCircle } from "@phosphor-icons/vue";
 import type { Task } from "../types";
 import { activeTodo } from "../stores/ui";
 import { config } from "../stores/config";
 import { moveTodoToEnd, reorderWithConfig } from "../stores/todoLists";
+import { beginTaskDrag, dragState, isPlaceholderTask } from "../lib/dragSort";
 import { refreshDayNotifications } from "../lib/notifications";
 import { formatTime } from "../lib/date";
 import { linkify } from "../lib/markdown";
@@ -15,6 +16,10 @@ const text = ref(props.task.text);
 const input = ref<HTMLInputElement | null>(null);
 const container = ref<HTMLElement | null>(null);
 let clickTimer: ReturnType<typeof setTimeout> | null = null;
+let hoverTimer: number | null = null;
+let suppressClick = false;
+
+const placeholder = computed(() => isPlaceholderTask(props.task));
 
 function edit() {
   text.value = props.task.text;
@@ -47,6 +52,10 @@ async function toggleCheck() {
 
 function onTextClick(event: MouseEvent) {
   if ((event.target as HTMLElement).closest("a")) return;
+  if (suppressClick) {
+    suppressClick = false;
+    return;
+  }
   if (clickTimer) {
     clearTimeout(clickTimer);
     clickTimer = null;
@@ -59,35 +68,58 @@ function onTextClick(event: MouseEvent) {
   }, 220);
 }
 
+/** Hover actions appear after a beat, so a quick press is never raced by them. */
+function showActive() {
+  if (editing.value || placeholder.value || !container.value) return;
+  if (dragState.kind) return;
+  if (hoverTimer !== null) clearTimeout(hoverTimer);
+  hoverTimer = window.setTimeout(() => {
+    if (!container.value || editing.value || dragState.kind) return;
+    if (activeTodo.value?.container === container.value) return;
+    activeTodo.value = {
+      toDo: props.task,
+      index: props.index,
+      toDoListId: props.listId,
+      edit,
+      container: container.value
+    };
+  }, 320);
+}
+
 function hideActive(event: MouseEvent) {
+  if (hoverTimer !== null) clearTimeout(hoverTimer);
+  hoverTimer = null;
   const next = event.relatedTarget as Node | null;
   if (next && document.getElementById("todo-item-active")?.contains(next)) return;
   if (activeTodo.value?.container === container.value) activeTodo.value = null;
 }
 
-function startDrag(event: DragEvent) {
-  if (!event.dataTransfer) return;
-  event.dataTransfer.effectAllowed = "move";
-  event.dataTransfer.setData("item", JSON.stringify(props.task));
-  event.dataTransfer.setData("index", String(props.index));
-  activeTodo.value = null;
-  document.getElementById("app-container")?.classList.add("dragging-item");
-}
-
-function endDrag() {
-  document.getElementById("app-container")?.classList.remove("dragging-item");
-}
-
-function showActive() {
-  if (editing.value || !container.value) return;
-  activeTodo.value = {
-    toDo: props.task,
+/** Arm a hold-to-lift drag; the engine fires only after the hold threshold. */
+function onPointerDown(event: PointerEvent) {
+  if (event.button !== 0 || editing.value || placeholder.value) return;
+  if ((event.target as HTMLElement).closest("a")) return;
+  if (event.pointerType === "mouse" && event.ctrlKey) return;
+  if (dragState.kind) return; // a held item keeps other rows inert
+  const node = container.value;
+  if (!node) return;
+  const rect = node.getBoundingClientRect();
+  beginTaskDrag({
+    listId: props.listId,
     index: props.index,
-    toDoListId: props.listId,
-    edit,
-    container: container.value
-  };
+    width: rect.width,
+    height: rect.height,
+    x: event.clientX,
+    y: event.clientY,
+    onDragStart: () => {
+      suppressClick = true;
+      if (clickTimer !== null) {
+        clearTimeout(clickTimer);
+        clickTimer = null;
+      }
+    }
+  });
 }
+
 
 const timeLabel = computed(() => formatTime(props.task.time, config.language));
 </script>
@@ -95,44 +127,50 @@ const timeLabel = computed(() => formatTime(props.task.time, config.language));
 <template>
   <div
     ref="container"
-    class="border-b border-border dark:border-border-dark"
-    draggable="true"
+    class="border-b border-border transition-colors hover:bg-black/[0.03] dark:border-border-dark dark:hover:bg-white/[0.04]"
+    :class="placeholder ? 'drag-placeholder' : ''"
+    :data-dragrow="placeholder ? undefined : ''"
+    :data-placeholder="placeholder ? '' : undefined"
+    @pointerdown="onPointerDown"
     @mouseenter="showActive"
     @mouseleave="hideActive"
-    @dragstart="startDrag"
-    @dragend="endDrag"
   >
-    <div v-if="!editing" class="flex min-h-[26px] items-start px-2 py-0.5 text-sm leading-5">
-      <span class="flex min-w-0 flex-1 items-start gap-1">
-        <PhCheckCircle
-          v-if="task.color !== 'none'"
-          :size="12"
-          weight="fill"
-          :color="task.color"
-          class="mt-1 shrink-0"
-          :class="task.checked ? 'opacity-70' : ''"
-        />
-        <PhCircle v-else :size="12" class="mt-1 shrink-0 opacity-60" />
-        <span
-          class="min-w-0 cursor-default"
-          :class="task.checked ? 'text-gray-400 line-through dark:text-gray-500' : ''"
-          @click="onTextClick"
-          v-html="linkify(task.text)"
-        />
-      </span>
-      <span v-if="timeLabel" class="ml-2 flex shrink-0 items-center gap-1 text-xs opacity-60">
-        {{ timeLabel }}
-        <span v-if="config.notificationIndicator && task.alarm" class="inline-block h-1.5 w-1.5 rounded-full bg-red-500" />
-      </span>
-    </div>
-    <input
-      v-else
-      ref="input"
-      v-model="text"
-      class="w-full border-none bg-transparent px-2 py-0.5 text-sm outline-none"
-      @blur="doneEdit"
-      @keyup.enter="doneEdit"
-      @keyup.esc="cancelEdit"
-    />
+    <template v-if="placeholder">
+      <div class="min-h-[26px] px-2 py-0.5" />
+    </template>
+    <template v-else>
+      <div v-if="!editing" class="flex min-h-[26px] items-start px-2 py-0.5 text-sm leading-5">
+        <span class="flex min-w-0 flex-1 items-start gap-1">
+          <PhCheckCircle
+            v-if="task.color !== 'none'"
+            :size="12"
+            weight="fill"
+            :color="task.color"
+            class="mt-1 shrink-0"
+            :class="task.checked ? 'opacity-70' : ''"
+          />
+          <PhCircle v-else :size="12" class="mt-1 shrink-0 opacity-60" />
+          <span
+            class="min-w-0 cursor-default"
+            :class="task.checked ? 'text-gray-400 line-through dark:text-gray-500' : ''"
+            @click="onTextClick"
+            v-html="linkify(task.text)"
+          />
+        </span>
+        <span v-if="timeLabel" class="ml-2 flex shrink-0 items-center gap-1 text-xs opacity-60">
+          {{ timeLabel }}
+          <span v-if="config.notificationIndicator && task.alarm" class="inline-block h-1.5 w-1.5 rounded-full bg-red-500" />
+        </span>
+      </div>
+      <input
+        v-else
+        ref="input"
+        v-model="text"
+        class="w-full border-none bg-transparent px-2 py-0.5 text-sm outline-none"
+        @blur="doneEdit"
+        @keyup.enter="doneEdit"
+        @keyup.esc="cancelEdit"
+      />
+    </template>
   </div>
 </template>

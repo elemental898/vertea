@@ -775,6 +775,14 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(events["1794776739291"].start_date.as_deref(), Some("2026-11-17T00:00:00.000Z"));
         assert!(events["1794776739291"].repeating_rule.contains("FREQ=WEEKLY"));
+
+        // The frontend receives camelCase keys; snake_case is only accepted on import.
+        let serialized = serde_json::to_value(&events["1794776739291"]).unwrap();
+        assert_eq!(serialized["repeatingRule"], "DTSTART:20261117T000000Z\nRRULE:FREQ=WEEKLY;BYDAY=TU,TH,SA");
+        assert_eq!(serialized["startDate"], "2026-11-17T00:00:00.000Z");
+        assert_eq!(serialized["endDate"], "2041-11-15T21:05:39.293Z");
+        assert!(serialized.get("repeating_rule").is_none());
+        assert!(serialized.get("start_date").is_none());
     }
 
     #[test]

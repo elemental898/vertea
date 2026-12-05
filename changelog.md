@@ -1,12 +1,55 @@
 ## v3.0.0
 Dec 5, 2026
 
-- Complete rewrite: Tauri 2 + Rust + SQLite backend, Vue 3 + TypeScript + Vite frontend
-- New UI foundation: Tailwind CSS, Reka UI, Phosphor Icons
-- Data now lives in a local SQLite database; legacy `.wtdb` backups still import and export
-- Native tray icon, close-to-tray, autostart, notifications and single-instance handling
-- Smaller bundles and faster builds; removed Electron and the Vue CLI/webpack toolchain
-- Added unit tests (Vitest, cargo) and end-to-end tests (Playwright)
+Vertea 3.0 is a ground-up rewrite of the app on Tauri 2, Rust and SQLite. The
+Electron shell, Vue CLI/webpack toolchain, Vuex store and Bootstrap styling are
+gone; every feature of 2.2 was ported and the desktop app is now a single 23 MB
+binary with a 7.7 MB Linux installer, down from 260 MB and 80 MB.
+
+### New foundation
+
+- Tauri 2 + Rust shell with a native SQLite store; the web build keeps the same
+  data model in `localStorage` behind one typed command layer
+- Vue 3 + TypeScript + Vite UI on Tailwind CSS 4, Reka UI and Phosphor Icons
+- Light and dark themes rebuilt on CSS variables, including the print stylesheet
+- Installer targets: `.deb`, `.rpm`, AppImage, `.dmg`/`.app`, NSIS `.exe`
+
+### Features ported from 2.2
+
+- Week calendar with a date-picker popover, sidebar and custom to-do lists
+- Drag and drop for tasks, subtasks and lists, with live landing gaps
+- Task details: markdown descriptions, subtasks, colors, time and alarm,
+  recurring rules, tags and priorities
+- Recurring events (daily, weekly, monthly, yearly, custom weekdays) generated
+  into the day lists
+- Welcome wizard, tips, about, donate, settings and a print stylesheet
+- Import and export of legacy `.wtdb` backups, including 2.x repeating events
+- 18 languages (ar, de, en, es, fr, he, hi, it, ja, ko, pl, pt, ru, tr, uk, vi,
+  zh-CN, zh-TW)
+
+### Desktop integration
+
+- Tray icon with a localized menu, close-to-tray and single-instance handling
+- Autostart support, native notifications and per-day reminder timers
+- Window size/position is remembered between launches
+
+### Fixes and polish
+
+- List, sidebar and dialog behavior now matches the 2.2 UI
+- Sidebar date ids normalized; the week view guards against missing lists
+- Task drag and drop is stable: list drags no longer scroll the week, hover
+  cards stay inert while an item is held, only the landing slot is highlighted,
+  and a slot chosen between completed and active rows is kept
+- Renaming a custom list spans the whole header; untitled lists are discarded
+- Long-press hold threshold and pointer capture tuned for touch and mouse
+
+### Under the hood
+
+- Removed Electron, Vuex, Bootstrap, moment, IndexedDB and the Vue CLI/webpack
+  build; the web build is now `vite build` behind `vue-tsc --noEmit`
+- Test suite added where there was none: Vitest unit tests, Playwright
+  end-to-end tests, and `cargo test` for the Rust store
+- Release builds run on GitHub Actions for Linux, macOS and Windows
 
 
 ## v2.2.0

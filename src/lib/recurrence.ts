@@ -85,7 +85,7 @@ export function parseRule(rule: string): RuleDraft {
 export function expandRule(rule: string, from: Date, to: Date): string[] {
   try {
     return rrulestr(rule)
-      .between(from, to)
+      .between(from, to, true)
       .map(
         (date) =>
           `${date.getUTCFullYear()}${String(date.getUTCMonth() + 1).padStart(2, "0")}${String(date.getUTCDate()).padStart(2, "0")}`

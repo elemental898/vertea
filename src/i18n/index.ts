@@ -1,45 +1,29 @@
 import { createI18n } from "vue-i18n";
 import en from "./locales/en.json";
-import es from "./locales/es.json";
-import fr from "./locales/fr.json";
-import de from "./locales/de.json";
-import it from "./locales/it.json";
-import pt from "./locales/pt.json";
-import ru from "./locales/ru.json";
-import hi from "./locales/hi.json";
-import ja from "./locales/ja.json";
-import pl from "./locales/pl.json";
-import ar from "./locales/ar.json";
-import ko from "./locales/ko.json";
-import zhCn from "./locales/zh-CN.json";
-import zhTw from "./locales/zh-TW.json";
-import uk from "./locales/uk.json";
-import tr from "./locales/tr.json";
-import vi from "./locales/vi.json";
-import he from "./locales/he.json";
 
-export const messages = {
-  en,
-  es,
-  fr,
-  de,
-  it,
-  pt,
-  ru,
-  hi,
-  ja,
-  pl,
-  ar,
-  ko,
-  zh_cn: zhCn,
-  zh_tw: zhTw,
-  uk,
-  tr,
-  vi,
-  he
+export const messages: Record<string, any> = { en };
+
+const loaders: Record<string, () => Promise<{ default: any }>> = {
+  es: () => import("./locales/es.json"),
+  fr: () => import("./locales/fr.json"),
+  de: () => import("./locales/de.json"),
+  it: () => import("./locales/it.json"),
+  pt: () => import("./locales/pt.json"),
+  ru: () => import("./locales/ru.json"),
+  hi: () => import("./locales/hi.json"),
+  ja: () => import("./locales/ja.json"),
+  pl: () => import("./locales/pl.json"),
+  ar: () => import("./locales/ar.json"),
+  ko: () => import("./locales/ko.json"),
+  zh_cn: () => import("./locales/zh-CN.json"),
+  zh_tw: () => import("./locales/zh-TW.json"),
+  uk: () => import("./locales/uk.json"),
+  tr: () => import("./locales/tr.json"),
+  vi: () => import("./locales/vi.json"),
+  he: () => import("./locales/he.json")
 };
 
-export const supportedLocales = Object.keys(messages);
+export const supportedLocales = ["en", ...Object.keys(loaders)];
 
 export const i18n = createI18n({
   legacy: false,
@@ -47,3 +31,13 @@ export const i18n = createI18n({
   fallbackLocale: "en",
   messages
 });
+
+/** Load a locale chunk on demand; English is always bundled. */
+export async function setLocale(locale: string): Promise<void> {
+  const code = locale === "en" || loaders[locale] ? locale : "en";
+  if (!messages[code]) {
+    messages[code] = (await loaders[code]()).default;
+    i18n.global.setLocaleMessage(code, messages[code] as never);
+  }
+  i18n.global.locale.value = code as never;
+}

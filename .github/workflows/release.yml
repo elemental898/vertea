@@ -2,8 +2,16 @@ name: Build/release desktop app
 
 on:
   push:
-    branches:
-      - deploy
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build (must already exist, e.g. v3.0.0)"
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -14,11 +22,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-latest, windows-latest]
+        include:
+          - os: ubuntu-22.04
+            args: "--bundles deb,rpm,appimage"
+          - os: macos-latest
+            args: "--target universal-apple-darwin --bundles app,dmg"
+          - os: windows-latest
+            args: "--bundles nsis"
 
     steps:
       - name: Check out Git repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Install Linux dependencies
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf rpm
 
       - name: Install Node.js
         uses: actions/setup-node@v4
@@ -28,23 +50,48 @@ jobs:
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          # Both slices so the macOS bundle is universal runnable on Intel + Apple silicon.
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
-      - name: Install Linux dependencies
-        if: matrix.os == 'ubuntu-22.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
 
-      - name: Install dependencies
+      - name: Install npm dependencies
         run: npm ci
 
-      - name: Build and draft release
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build and release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: v__VERSION__
-          releaseName: "Vertea v__VERSION__"
-          releaseBody: "See the changelog for details."
-          releaseDraft: true
+          tagName: ${{ github.event.inputs.tag || github.ref_name }}
+          releaseName: "Vertea ${{ github.event.inputs.tag || github.ref_name }}"
+          releaseBody: |
+            See [changelog.md](../blob/main/changelog.md) for the full list of changes.
+
+            ### Downloads
+
+            | Platform | File |
+            | --- | --- |
+            | Linux (Debian/Ubuntu) | `Vertea_*_amd64.deb` |
+            | Linux (Fedora/openSUSE) | `Vertea-*.x86_64.rpm` |
+            | Linux (any) | `Vertea_*_amd64.AppImage` |
+            | macOS (universal) | `Vertea_*.dmg` |
+            | Windows (x64) | `Vertea_*_x64-setup.exe` |
+
+            The Linux AppImage runs on any distribution: `chmod +x` it and launch.
+          args: ${{ matrix.args }}
+          releaseDraft: false
           prerelease: false

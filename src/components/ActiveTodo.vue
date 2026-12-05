@@ -76,13 +76,13 @@ function hide() {
   <div
     v-if="item"
     id="todo-item-active"
-    class="pointer-events-none fixed z-30 flex flex-col gap-1 rounded-md bg-white p-1 text-sm text-[#1e1e1e] shadow-[0_2px_13px_rgba(0,0,0,0.15)] dark:bg-panel-dark dark:text-[#f7f7f7] dark:shadow-[0_2px_5px_rgba(0,0,0,0.1)]"
+    class="pointer-events-none fixed z-30 flex flex-col rounded-md bg-white text-sm text-[#1e1e1e] shadow-[0_2px_13px_rgba(0,0,0,0.15)] dark:bg-panel-dark dark:text-[#f7f7f7] dark:shadow-[0_2px_5px_rgba(0,0,0,0.1)]"
     :style="position"
     @mouseleave="hide"
     @wheel="hide"
   >
-    <div class="flex items-start gap-1 px-1">
-      <button type="button" class="pointer-events-auto mt-0.5 shrink-0" @click="toggleCheck">
+    <div class="flex min-h-[26px] items-start gap-1 px-2 py-0.5 leading-5">
+      <button type="button" class="pointer-events-auto mt-1 shrink-0" @click="toggleCheck">
         <PhCheckCircle v-if="item.toDo.color !== 'none'" :size="12" weight="fill" :color="item.toDo.color" />
         <PhCircle v-else :size="12" class="opacity-60" />
       </button>

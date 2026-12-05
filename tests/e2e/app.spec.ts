@@ -50,6 +50,12 @@ async function seed(page: Page) {
   }, JSON.stringify({ config: config(), lists: {}, customLists: [], repeatingEvents: {}, eventDates: {} }));
 }
 
+/** The splash covers the app until load finishes; interactions before that are
+ *  correctly ignored, so every test waits for the real surface. */
+async function ready(page: Page) {
+  await expect(page.locator("#splashScreen")).toHaveCount(0);
+}
+
 async function addTask(page: Page, text: string) {
   const column = page.locator(`#list${DAY()}`);
   await column.locator(".new-todo-input").fill(text);
@@ -67,6 +73,7 @@ async function hoverOverlay(page: Page, text: string) {
 test.beforeEach(async ({ page }) => {
   await seed(page);
   await page.goto("/");
+  await ready(page);
 });
 
 test("adds, completes and persists a task", async ({ page }) => {
@@ -77,17 +84,19 @@ test("adds, completes and persists a task", async ({ page }) => {
   await expect(column.getByText("Buy milk", { exact: true })).toHaveClass(/line-through/);
 
   await page.reload();
+  await ready(page);
   await expect(page.locator(`#list${DAY()}`).getByText("Buy milk", { exact: true })).toHaveClass(/line-through/);
 });
 
 test("creates and renames a custom list that survives reload", async ({ page }) => {
-  await page.getByTitle("New Custom List").click();
+  await page.getByTitle("New Custom List").last().click();
   const nameInput = page.locator("section input[type=text]").first();
   await nameInput.fill("Groceries");
   await nameInput.press("Enter");
   await expect(page.getByText("Groceries", { exact: true })).toBeVisible();
 
   await page.reload();
+  await ready(page);
   await expect(page.getByText("Groceries", { exact: true })).toBeVisible();
 });
 
@@ -98,6 +107,7 @@ test("toggles dark theme from settings and persists it", async ({ page }) => {
   await expect(page.locator("html")).toHaveClass(/dark/);
   await page.getByRole("button", { name: "Cancel" }).click();
   await page.reload();
+  await ready(page);
   await expect(page.locator("html")).toHaveClass(/dark/);
 });
 
@@ -113,27 +123,72 @@ test("adds a subtask from the task details modal", async ({ page }) => {
 
   await page.keyboard.press("Escape");
   await page.reload();
+  await ready(page);
   const reopened = await hoverOverlay(page, "Water plants");
   await reopened.locator("button").nth(1).click();
   await expect(page.getByText("Kitchen", { exact: true })).toBeVisible();
 });
 
+/** Pointer-drag from one point to another with a hold, matching the engine. */
+async function pointerDrag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+  await page.mouse.move(from.x, from.y);
+  await page.waitForTimeout(120);
+  await page.mouse.down();
+  await page.waitForTimeout(260); // hold threshold lifts the item
+  // First move activates the lift; the rest drive the gap to the target.
+  await page.mouse.move(from.x + 16, from.y + 10);
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  await page.waitForTimeout(150);
+}
+
+async function centre(page: Page, selector: string) {
+  const box = await page.locator(selector).boundingBox();
+  if (!box) throw new Error(`missing ${selector}`);
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
 test("drags a task to another day", async ({ page }) => {
   await addTask(page, "Drag me");
-  const column = page.locator(`#list${DAY()}`);
-  const tomorrow = page.locator(`#list${DAY(1)}`);
-  await column.getByText("Drag me", { exact: true }).dragTo(tomorrow.locator(".new-todo-input"));
-  await expect(tomorrow.getByText("Drag me", { exact: true })).toBeVisible();
-  await expect(column.getByText("Drag me", { exact: true })).toHaveCount(0);
+  const today = `#list${DAY()}`;
+  const tomorrow = `#list${DAY(1)}`;
+  const from = await centre(page, `${today} [data-dragrow]`);
+  const to = await centre(page, `${tomorrow} .new-todo-input`);
+  await pointerDrag(page, from, to);
+  await expect(page.locator(tomorrow).getByText("Drag me", { exact: true })).toBeVisible();
+  await expect(page.locator(today).getByText("Drag me", { exact: true })).toHaveCount(0);
+});
+
+test("shows a live gap and target highlight while dragging, and Esc cancels", async ({ page }) => {
+  await addTask(page, "Alpha");
+  await addTask(page, "Beta");
+  const today = `#list${DAY()}`;
+  const tomorrow = `#list${DAY(1)}`;
+  const rows = page.locator(`${today} [data-dragrow]`);
+  const from = await centre(page, `${today} [data-dragrow] >> nth=0`);
+  const to = await centre(page, `${tomorrow} .new-todo-input`);
+
+  await page.mouse.move(from.x, from.y);
+  await page.waitForTimeout(120);
+  await page.mouse.down();
+  await page.waitForTimeout(220);
+  await page.mouse.move(from.x + 16, from.y + 10, { steps: 3 });
+  // Source collapses: the lifted row is gone, Beta remains.
+  await expect(rows).toHaveCount(1);
+  await page.mouse.move(to.x, to.y, { steps: 10 });
+  // The release point is marked by the gap itself, not a column-wide wash.
+  await expect(page.locator(`${tomorrow} .drag-placeholder`)).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(`${tomorrow} .drag-placeholder`)).toHaveCount(0);
+  await expect(page.locator(today).getByText("Alpha", { exact: true })).toBeVisible();
+  await page.mouse.up();
 });
 
 test("picking a date in the sidebar keeps day ids valid", async ({ page }) => {
-  const picker = page.locator('aside input[type="date"]');
-  await picker.evaluate((element: HTMLInputElement) => {
-    element.value = "2026-12-08";
-    element.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  await expect(page.locator("#list20261208")).toBeVisible();
+  await page.getByTitle("Calendar").click();
+  await page.locator('[data-today]').click();
+  await expect(page.locator(`#list${DAY()}`)).toBeVisible();
   await expect(page.locator('[id^="listNaN"]')).toHaveCount(0);
 });
 
@@ -162,4 +217,183 @@ test("dialogs close with the X button and Escape", async ({ page }) => {
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+});
+
+const recurringTask = (text: string) => ({
+  text,
+  checked: false,
+  listId: DAY(),
+  desc: "",
+  subTaskList: [],
+  color: "none",
+  priority: 0,
+  tags: [],
+  time: null,
+  alarm: false,
+  repeatingEvent: "ev1"
+});
+
+const recurringEvent = {
+  id: "ev1",
+  startDate: "2026-01-01T00:00:00.000Z",
+  repeatingRule: "DTSTART:20260101T000000Z\nRRULE:FREQ=DAILY",
+  type: "3",
+  data: recurringTask("Daily standup")
+};
+
+test("generates repeating events into the day lists on load", async ({ page }) => {
+  await page.evaluate(
+    (value) => localStorage.setItem("vertea.browser", value),
+    JSON.stringify({
+      config: { ...config(), firstTimeOpen: false },
+      lists: {},
+      customLists: [],
+      repeatingEvents: { ev1: recurringEvent },
+      eventDates: {}
+    })
+  );
+  await page.reload();
+  await ready(page);
+  await expect(page.locator(`#list${DAY()}`).getByText("Daily standup", { exact: true })).toBeVisible();
+});
+
+test("keeps imported repeating instances when the app starts", async ({ page }) => {
+  await page.evaluate(
+    (value) => localStorage.setItem("vertea.browser", value),
+    JSON.stringify({
+      config: { ...config(), firstTimeOpen: false },
+      lists: { [DAY()]: [recurringTask("Imported standup")] },
+      customLists: [],
+      repeatingEvents: { ev1: recurringEvent },
+      eventDates: { [DAY()]: { ev1: true } }
+    })
+  );
+  await page.reload();
+  await ready(page);
+  await expect(page.locator(`#list${DAY()}`).getByText("Imported standup", { exact: true })).toBeVisible();
+});
+
+test("reorders custom lists by dragging their grip", async ({ page }) => {
+  await page.evaluate(
+    (value) => localStorage.setItem("vertea.browser", value),
+    JSON.stringify({
+      config: { ...config(), firstTimeOpen: false },
+      lists: { c1: [], c2: [] },
+      customLists: [
+        { id: "c1", name: "Alpha", position: 0 },
+        { id: "c2", name: "Beta", position: 1 }
+      ],
+      repeatingEvents: {},
+      eventDates: {}
+    })
+  );
+  await page.reload();
+  await ready(page);
+  const alphaGrip = "#listc1 .cursor-grab";
+  await page.locator("#listc1").getByText("Alpha", { exact: true }).hover();
+  const from = await centre(page, alphaGrip);
+  const to = await centre(page, "#listc2");
+  await pointerDrag(page, from, to);
+  await expect(page.locator('main section[id^="listc"] h4')).toHaveText(["Beta", "Alpha"]);
+});
+
+test("reorders subtasks by dragging in the details modal", async ({ page }) => {
+  await addTask(page, "Task");
+  const overlay = await hoverOverlay(page, "Task");
+  await overlay.locator("button").nth(1).click();
+  const add = page.getByPlaceholder("Add Subtask");
+  for (const text of ["One", "Two", "Three"]) {
+    await add.fill(text);
+    await add.press("Enter");
+  }
+  const subs = page.locator("li[data-subrow]");
+  await expect(subs).toHaveText(["One", "Two", "Three"]);
+
+  const one = (await subs.nth(0).boundingBox())!;
+  const three = (await subs.nth(2).boundingBox())!;
+  await page.mouse.move(one.x + one.width / 2, one.y + one.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(one.x + one.width / 2, one.y + 20, { steps: 3 });
+  await page.mouse.move(three.x + three.width / 2, three.y + three.height - 4, { steps: 10 });
+  await page.waitForTimeout(120);
+  await page.mouse.up();
+  await page.waitForTimeout(250);
+  await expect(subs).toHaveText(["Two", "Three", "One"]);
+
+  // A plain press inside a row must not start a drag: the checkbox still toggles.
+  const first = subs.first();
+  await first.locator("input[type=checkbox]").check();
+  await expect(first.locator("input[type=checkbox]")).toBeChecked();
+});
+
+test("day lists stay still and stay hover-quiet while a custom list is dragged", async ({ page }) => {
+  await page.evaluate(
+    (value) => localStorage.setItem("vertea.browser", value),
+    JSON.stringify({
+      config: { ...config(), firstTimeOpen: false },
+      lists: { c1: [], c2: [] },
+      customLists: [
+        { id: "c1", name: "Alpha", position: 0 },
+        { id: "c2", name: "Beta", position: 1 }
+      ],
+      repeatingEvents: {},
+      eventDates: {}
+    })
+  );
+  await page.reload();
+  await ready(page);
+  const today = `#list${DAY()}`;
+  const dayBox = (await page.locator(today).boundingBox())!;
+  const from = await centre(page, "#listc1 .cursor-grab");
+  await page.mouse.move(from.x, from.y);
+  await page.waitForTimeout(120);
+  const scrollBefore = await page.evaluate(() => document.querySelector<HTMLElement>("main .overflow-y-auto")?.scrollTop ?? 0);
+  await page.mouse.down();
+  await page.waitForTimeout(260);
+  // Drag through the middle of the day grid and hold near its edge.
+  await page.mouse.move(dayBox.x + dayBox.width / 2, dayBox.y + dayBox.height - 4, { steps: 8 });
+  await page.waitForTimeout(400);
+  const scrollAfter = await page.evaluate(() => document.querySelector<HTMLElement>("main .overflow-y-auto")?.scrollTop ?? 0);
+  expect(scrollAfter).toBe(scrollBefore); // day columns must not crawl
+  // No hover action card may appear on day rows during a list drag.
+  await page.mouse.move(dayBox.x + dayBox.width / 2, dayBox.y + 90, { steps: 4 });
+  await page.waitForTimeout(500);
+  expect(await page.locator("#todo-item-active").count()).toBe(0);
+  await page.mouse.up();
+});
+
+test("dropping between completed and active tasks keeps the chosen slot", async ({ page }) => {
+  const today = DAY();
+  await page.evaluate(
+    (value) => localStorage.setItem("vertea.browser", value),
+    JSON.stringify({
+      config: { ...config(), firstTimeOpen: false, moveCompletedTaskToBottom: false, autoReorderTasks: false },
+      lists: {
+        [today]: [
+          { id: 11, text: "Done one", checked: true, listId: today, desc: "", subTaskList: [], color: "none", priority: 0, tags: [], time: null, alarm: false, repeatingEvent: null },
+          { id: 12, text: "Done two", checked: true, listId: today, desc: "", subTaskList: [], color: "none", priority: 0, tags: [], time: null, alarm: false, repeatingEvent: null },
+          { id: 13, text: "Wanted", checked: false, listId: today, desc: "", subTaskList: [], color: "none", priority: 0, tags: [], time: null, alarm: false, repeatingEvent: null }
+        ]
+      },
+      customLists: [],
+      repeatingEvents: {},
+      eventDates: {}
+    })
+  );
+  await page.reload();
+  await ready(page);
+  const column = `#list${today}`;
+  const rows = page.locator(`${column} [data-dragrow]`);
+  await expect(rows).toHaveText(["Done one", "Done two", "Wanted"]);
+
+  // "Wanted" is last; drop it between the two completed rows.
+  const from = await centre(page, `${column} [data-dragrow] >> nth=2`);
+  // Aim exactly on the boundary between the two completed rows.
+  const box = (await page.locator(`${column} [data-dragrow] >> nth=0`).boundingBox())!;
+  // Four pixels inside row 0's lower half: unambiguously "after Done one".
+  await pointerDrag(page, from, { x: box.x + 24, y: box.y + box.height - 4 });
+  // innerText comparisons ignore the trailing whitespace each row carries.
+  await expect
+    .poll(() => rows.evaluateAll((nodes) => nodes.map((node) => node.textContent?.trim() ?? "")))
+    .toEqual(["Done one", "Wanted", "Done two"]);
 });

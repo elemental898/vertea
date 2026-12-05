@@ -16,6 +16,7 @@ import ColorPicker from "./toDoModal/ColorPicker.vue";
 import RepeatingEventEditor from "./toDoModal/RepeatingEventEditor.vue";
 import DescriptionTextarea from "./toDoModal/DescriptionTextarea.vue";
 import type { SubTask, Task } from "../types";
+import { nextTaskId } from "../types";
 import { config } from "../stores/config";
 import { modalOpen, pushToast, selectedTodo, undoElement } from "../stores/ui";
 import {
@@ -46,7 +47,6 @@ const titleInput = ref<HTMLInputElement | null>(null);
 const newSubTask = ref("");
 const removeRepeatingOpen = ref(false);
 const subTaskEdit = ref<number | null>(null);
-const dragIndex = ref<number | null>(null);
 
 watch(
   selectedTodo,
@@ -152,16 +152,65 @@ async function changeSubTask(subIndex: number) {
   await updateTodo();
 }
 
-function onSubDragStart(subIndex: number) {
-  dragIndex.value = subIndex;
-}
+/** Pointer reordering for subtasks: live splice, no native drag events. */
+function startSubDrag(event: PointerEvent, from: number) {
+  if (event.button !== 0 || subTaskEdit.value !== null) return;
+  const list = todo.value?.subTaskList;
+  const handle = event.currentTarget as HTMLElement | null;
+  const row = handle?.closest("li");
+  if (!list || !row) return;
+  const startX = event.clientX;
+  const startY = event.clientY;
+  let active = false;
+  let current = from;
 
-async function onSubDrop(target: number) {
-  if (!todo.value || dragIndex.value === null) return;
-  const sub = todo.value.subTaskList.splice(dragIndex.value, 1)[0];
-  todo.value.subTaskList.splice(target, 0, sub);
-  dragIndex.value = null;
-  await updateTodo();
+  const move = (pointer: PointerEvent) => {
+    if (!active) {
+      if (Math.hypot(pointer.clientX - startX, pointer.clientY - startY) < 6) return;
+      active = true;
+      row.classList.add("drag-source");
+      document.body.classList.add("drag-sorting");
+      window.addEventListener("pointerup", up, true);
+      window.addEventListener("keydown", onKey, true);
+    }
+    pointer.preventDefault();
+    const rows = Array.from(row.parentElement?.querySelectorAll<HTMLElement>("li[data-subrow]") ?? []);
+    let target = list.length - 1;
+    for (let i = 0; i < rows.length; i++) {
+      const rect = rows[i].getBoundingClientRect();
+      if (pointer.clientY < rect.top + rect.height / 2) {
+        target = i;
+        break;
+      }
+    }
+    if (target === current || target < 0 || target >= list.length) return;
+    const [moved] = list.splice(current, 1);
+    list.splice(target, 0, moved);
+    current = target;
+  };
+
+  const up = () => {
+    cleanup();
+    if (active) void updateTodo();
+  };
+
+  const onKey = (key: KeyboardEvent) => {
+    if (key.key !== "Escape") return;
+    key.preventDefault();
+    cleanup();
+    void updateTodo();
+  };
+
+  const cleanup = () => {
+    row.classList.remove("drag-source");
+    document.body.classList.remove("drag-sorting");
+    window.removeEventListener("pointermove", move, true);
+    window.removeEventListener("pointerup", up, true);
+    window.removeEventListener("keydown", onKey, true);
+  };
+
+  window.addEventListener("pointermove", move, true);
+  window.addEventListener("pointerup", up, true);
 }
 
 function changeTime(time: string | null) {
@@ -208,7 +257,7 @@ async function undoRemove() {
 async function duplicate() {
   if (!todo.value) return;
   const copy: Task = JSON.parse(JSON.stringify(todo.value));
-  delete copy.id;
+  copy.id = nextTaskId();
   copy.subTaskList = copy.subTaskList.map((sub: SubTask) => ({ text: sub.text, checked: sub.checked }));
   copy.repeatingEvent = null;
   addTodo(copy);
@@ -310,10 +359,10 @@ const subtitle = computed(() => {
               :side-offset="4"
             >
               <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="copy">
-                <PhCopy /> {{ $t("donate.copy") }}
+                <PhClipboard /> {{ $t("donate.copy") }}
               </DropdownMenuItem>
               <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="duplicate">
-                <PhClipboard /> {{ $t("todoDetails.duplicate") }}
+                <PhCopy /> {{ $t("todoDetails.duplicate") }}
               </DropdownMenuItem>
               <DropdownMenuSeparator class="my-1 h-px bg-border dark:bg-border-dark" />
               <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-red-600 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="remove">
@@ -366,10 +415,8 @@ const subtitle = computed(() => {
           v-for="(sub, subIndex) in todo.subTaskList"
           :key="subIndex"
           class="border-b border-border dark:border-border-dark"
-          draggable="true"
-          @dragstart="onSubDragStart(subIndex)"
-          @dragover.prevent
-          @drop="onSubDrop(subIndex)"
+          data-subrow
+          @pointerdown="startSubDrag($event, subIndex)"
         >
           <div v-if="subTaskEdit !== subIndex" class="group flex items-center gap-3 py-2" :class="sub.checked ? 'opacity-60 line-through' : ''">
             <input type="checkbox" :checked="sub.checked" class="h-4 w-4" @change="changeSubTask(subIndex)" />

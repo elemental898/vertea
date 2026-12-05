@@ -2,18 +2,11 @@
 import { computed, onMounted, ref } from "vue";
 import type { Task } from "../types";
 import { config } from "../stores/config";
-import {
-  addTodo,
-  insertTodo,
-  loadList,
-  removeTodo,
-  reorderWithConfig,
-  saveList,
-  todoLists
-} from "../stores/todoLists";
+import { addTodo, loadList, reorderWithConfig, saveList, todoLists } from "../stores/todoLists";
 import { generateInstances, loadGeneratedByDate, removeGeneratedInstances } from "../stores/repeating";
 import { newTask } from "../types";
 import { isBeforeToday } from "../lib/date";
+import { dragState, isPlaceholderTask } from "../lib/dragSort";
 import TodoItem from "./TodoItem.vue";
 import ListHeader from "./ListHeader.vue";
 import { refreshDayNotifications } from "../lib/notifications";
@@ -22,12 +15,14 @@ const props = defineProps<{ id: string; custom?: boolean; index?: number }>();
 const emit = defineEmits<{ mounted: [id: string] }>();
 const newText = ref("");
 const loading = ref(true);
-const dragHover = ref(false);
 const input = ref<HTMLInputElement | null>(null);
 
 const tasks = computed(() => todoLists[props.id] ?? []);
 const columns = computed(() => (props.custom ? config.customColumns : config.columns));
 const oldDate = computed(() => !props.custom && isBeforeToday(props.id));
+const listDragged = computed(
+  () => dragState.active && dragState.kind === "list" && dragState.sourceListId === props.id
+);
 
 onMounted(async () => {
   loading.value = true;
@@ -52,67 +47,53 @@ function cancel() {
   newText.value = "";
 }
 
-async function dropItem(event: DragEvent, targetIndex: number | null) {
-  const raw = event.dataTransfer?.getData("item");
-  const index = Number(event.dataTransfer?.getData("index"));
-  if (!raw || Number.isNaN(index)) return;
-  const task = JSON.parse(raw) as Task;
-  const source = task.listId;
-  removeTodo(source, index);
-  await saveList(source);
-  if (source !== props.id) task.repeatingEvent = null;
-  task.listId = props.id;
-  if (targetIndex === null) addTodo(task);
-  else insertTodo(props.id, targetIndex, task);
-  await reorderWithConfig(props.id);
-  dragHover.value = false;
-  refreshDayNotifications(props.id);
+/** Stable key per task; placeholders share one key so they never animate. */
+function keyOf(task: Task): string {
+  return isPlaceholderTask(task) ? "placeholder" : String(task.id ?? task.text);
 }
 </script>
 
 <template>
   <section
     :id="`list${id}`"
-    class="flex min-w-0 flex-col px-3 pb-1"
-    :class="oldDate ? 'opacity-70' : ''"
+    class="flex min-w-0 flex-col px-3 pb-1 pt-2 transition-colors duration-200"
+    :class="[
+      oldDate ? 'opacity-70' : '',
+      listDragged ? 'drag-list-slot' : ''
+    ]"
     :style="{ flex: `0 0 ${100 / columns}%` }"
+    :data-droplist="id"
   >
-    <div v-if="loading" class="mx-auto mt-24 h-5 w-5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+    <!-- A carried list leaves an empty landing slot; the chip follows the pointer. -->
+    <template v-if="listDragged">
+      <div class="drag-list-slot-inner flex-1" />
+    </template>
     <template v-else>
-      <ListHeader :id="id" :custom="custom" :index="index" />
-      <ul class="m-0 list-none p-0">
-        <li v-for="(task, taskIndex) in tasks" :key="taskIndex">
-          <div
-            class="border-t border-transparent transition-colors"
-            @drop="dropItem($event, taskIndex)"
-            @dragover.prevent
-            @dragenter.prevent
-          >
-            <TodoItem :task="task" :index="taskIndex" :list-id="id" />
+      <div v-if="loading" class="mx-auto mt-24 h-5 w-5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+      <template v-else>
+        <ListHeader :id="id" :custom="custom" :index="index" />
+        <div class="flex min-h-0 flex-1 flex-col">
+          <TransitionGroup name="drag-row" tag="ul" class="m-0 list-none p-0">
+            <li v-for="(task, taskIndex) in tasks" :key="keyOf(task)">
+              <TodoItem :task="task" :index="taskIndex" :list-id="id" />
+            </li>
+          </TransitionGroup>
+          <div class="flex min-h-0 flex-1 flex-col">
+            <div class="border-b border-border dark:border-border-dark">
+              <input
+                ref="input"
+                v-model="newText"
+                class="new-todo-input w-full border-none bg-transparent px-2 py-1 text-sm outline-none"
+                type="text"
+                @blur="add"
+                @keyup.enter="add"
+                @keyup.esc="cancel"
+              />
+            </div>
+            <div class="fake-lines min-h-0 flex-1" />
           </div>
-        </li>
-      </ul>
-      <div
-        class="flex min-h-0 flex-1 flex-col"
-        :class="dragHover ? 'bg-black/[0.03] dark:bg-white/[0.04]' : ''"
-        @drop="dropItem($event, null)"
-        @dragenter.self="dragHover = true"
-        @dragleave.self="dragHover = false"
-        @dragover.prevent
-      >
-        <div class="border-b border-border dark:border-border-dark">
-          <input
-            ref="input"
-            v-model="newText"
-            class="new-todo-input w-full border-none bg-transparent px-2 py-1 text-sm outline-none"
-            type="text"
-            @blur="add"
-            @keyup.enter="add"
-            @keyup.esc="cancel"
-          />
         </div>
-        <div class="fake-lines min-h-0 flex-1" />
-      </div>
+      </template>
     </template>
   </section>
 </template>

@@ -8,9 +8,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "reka-ui";
-import { PhCheckFat, PhDotsThreeVertical, PhListPlus, PhProhibit, PhSortAscending, PhTrash, PhXCircle } from "@phosphor-icons/vue";
+import { PhCalendarPlus, PhCheckFat, PhCopy, PhDotsSixVertical, PhDotsThreeVertical, PhPlus, PhSortAscending, PhTrash, PhXCircle } from "@phosphor-icons/vue";
 import { config } from "../stores/config";
-import { checkAllItems, customLists, moveUndoneItems, renameCustomList, saveList, todoLists } from "../stores/todoLists";
+import { checkAllItems, customLists, moveUndoneItems, removeCustomList, renameCustomList, saveList, todoLists } from "../stores/todoLists";
+import { beginListDrag } from "../lib/dragSort";
 import { editingCustomListId, listToClear, listToRemove, pushToast } from "../stores/ui";
 import { addDays, longDate, todayId, weekdayName } from "../lib/date";
 import { refreshDayNotifications } from "../lib/notifications";
@@ -47,8 +48,20 @@ async function startRename() {
 }
 
 async function finishRename() {
+  if (!props.custom) {
+    editing.value = false;
+    return;
+  }
+  const wasUntitled = !listName.value;
+  const next = name.value.trim();
   editing.value = false;
-  if (props.custom && name.value !== listName.value) await renameCustomList(props.id, name.value);
+  // A list with no name is discarded rather than left behind as an empty column.
+  if (!next) {
+    if (wasUntitled) await removeCustomList(props.id);
+    else name.value = listName.value;
+    return;
+  }
+  if (next !== listName.value) await renameCustomList(props.id, next);
 }
 
 function cancelRename() {
@@ -77,6 +90,13 @@ async function postpone() {
   refreshDayNotifications(props.id);
 }
 
+function startDrag(event: PointerEvent) {
+  if (!props.custom || props.index === undefined) return;
+  if (event.button !== 0) return;
+  event.preventDefault();
+  beginListDrag({ index: props.index, name: listName.value, x: event.clientX, y: event.clientY });
+}
+
 async function copyTasks() {
   await navigator.clipboard.writeText(todoListToString(tasks.value));
   pushToast(t("donate.copy"));
@@ -92,7 +112,7 @@ function removeList() {
 </script>
 
 <template>
-  <div class="group mb-5 mt-2 flex items-center px-2 text-center text-sm">
+  <div class="group relative mb-5 mt-2 flex items-center px-2 text-center text-sm">
     <div class="min-w-0 flex-1">
       <template v-if="!custom">
         <h4 class="m-0 min-h-[25px] truncate text-[21px] font-medium capitalize" :class="isToday ? 'underline' : ''">
@@ -101,14 +121,27 @@ function removeList() {
         <span class="text-xs text-gray-500">{{ longDate(id, locale) }}</span>
       </template>
       <template v-else>
-        <h4 v-show="!editing" class="m-0 min-h-[25px] truncate text-[21px] font-medium" @dblclick="startRename">
-          {{ listName }}
-        </h4>
+        <div class="relative flex min-h-[25px] items-center">
+          <span
+            class="absolute left-0 z-10 cursor-grab touch-none text-gray-400 opacity-0 transition-opacity group-hover:opacity-60 active:cursor-grabbing"
+            @pointerdown="startDrag"
+          >
+            <PhDotsSixVertical :size="16" />
+          </span>
+          <h4
+            v-show="!editing"
+            class="m-0 min-w-0 flex-1 cursor-text truncate text-center text-[21px] font-medium"
+            @dblclick="startRename"
+          >
+            {{ listName }}
+          </h4>
+        </div>
+        <!-- The rename field spans the whole header row, grip and actions included. -->
         <input
           v-show="editing"
           ref="nameInput"
           v-model="name"
-          class="w-full rounded border border-black bg-transparent px-1 text-xl outline-none dark:border-white/60"
+          class="absolute inset-x-0 top-1/2 z-20 -translate-y-1/2 rounded border border-black bg-white px-2 text-center text-xl outline-none dark:border-white/60 dark:bg-surface-dark"
           @blur="finishRename"
           @keyup.enter="finishRename"
           @keyup.esc="cancelRename"
@@ -127,7 +160,7 @@ function removeList() {
           :side-offset="4"
         >
           <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="newTask">
-            <PhListPlus /> {{ $t("ui.newTask") }}
+            <PhPlus /> {{ $t("ui.newTask") }}
           </DropdownMenuItem>
           <DropdownMenuItem
             v-if="!allChecked"
@@ -144,10 +177,10 @@ function removeList() {
             class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10"
             @select="postpone"
           >
-            <PhProhibit /> {{ $t("ui.postpone") }}
+            <PhCalendarPlus /> {{ $t("ui.postpone") }}
           </DropdownMenuItem>
           <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="copyTasks">
-            <PhListPlus /> {{ $t("ui.copyTasks") }}
+            <PhCopy /> {{ $t("ui.copyTasks") }}
           </DropdownMenuItem>
           <DropdownMenuSeparator class="my-1 h-px bg-border dark:bg-border-dark" />
           <DropdownMenuItem class="flex cursor-pointer items-center gap-2 px-3 py-1.5 outline-none data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10" @select="clearList">

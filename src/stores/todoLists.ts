@@ -1,5 +1,6 @@
 import { reactive, ref } from "vue";
 import type { CustomList, Task } from "../types";
+import { nextTaskId } from "../types";
 import { db } from "../lib/db";
 import { config } from "./config";
 import { reorderTasksList } from "../lib/tasks";
@@ -48,11 +49,18 @@ export async function renameCustomList(id: string, name: string): Promise<void> 
   await db.renameList(id, name);
 }
 
+/** Tasks loaded from disk may predate stable ids; give them one lazily. */
+function ensureId(task: Task): void {
+  if (task.id === undefined || task.id === null) task.id = nextTaskId();
+}
+
 export function addTodo(task: Task): void {
+  ensureId(task);
   (todoLists[task.listId] ??= []).push(task);
 }
 
 export function insertTodo(listId: string, index: number, task: Task): void {
+  ensureId(task);
   (todoLists[listId] ??= []).splice(index, 0, task);
 }
 

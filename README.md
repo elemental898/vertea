@@ -5,6 +5,9 @@
 [![Tauri](https://img.shields.io/badge/tauri-2.x-24C8DB.svg?logo=tauri&logoColor=white)](https://tauri.app/)
 [![Rust](https://img.shields.io/badge/rust-1.77%2B-000000.svg?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 
+[![Release](https://img.shields.io/github/v/release/elemental898/vertea?label=release)](https://github.com/elemental898/vertea/releases/latest)
+[![Build/release desktop app](https://github.com/elemental898/vertea/actions/workflows/release.yml/badge.svg)](https://github.com/elemental898/vertea/actions/workflows/release.yml)
+
 Vertea is a free, open-source weekly planner focused on privacy. Schedule your tasks and
 projects with to-do lists and a calendar. Cross-platform: Windows, macOS, and Linux.
 A browser build is available too.
@@ -33,6 +36,26 @@ A browser build is available too.
 - Notifications and reminders
 - Import/export of legacy `.wtdb` backups
 
+## Install
+
+Grab the installer for your platform from the
+[latest release](https://github.com/elemental898/vertea/releases/latest):
+
+| Platform | File | Notes |
+| --- | --- | --- |
+| Debian / Ubuntu | `Vertea_*_amd64.deb` | `sudo dpkg -i Vertea_*.deb` |
+| Fedora / openSUSE | `Vertea-*.x86_64.rpm` | `sudo rpm -i Vertea-*.rpm` |
+| Any Linux | `Vertea_*_amd64.AppImage` | `chmod +x` it, then run it |
+| macOS | `Vertea_*.dmg` | Universal build for Intel and Apple silicon |
+| Windows | `Vertea_*_x64-setup.exe` | NSIS installer, per-user |
+
+The Linux desktop app needs WebKitGTK 4.1 (`libwebkit2gtk-4.1-0`), which the `.deb` and
+`.rpm` pull in automatically. The AppImage carries its own runtime, so it works on any
+distribution.
+
+Vertea is also a normal web app — `npm run build` writes a static `dist/` that can be
+served from any static host.
+
 ## Tech stack
 
 Tauri 2 + Vue 3 + TypeScript + Vite + Rust + SQLite + Tailwind CSS + Reka UI + Phosphor Icons.
@@ -49,25 +72,25 @@ measured on the same Linux x64 machine (Node 22.22.1, Rust 1.100.1):
 
 | Metric | Before (Electron 25 + Vue CLI 4) | After (Tauri 2 + Vite 7) | Change |
 | --- | ---: | ---: | ---: |
-| Web build (`npm run build`) | 18.08 s | 9.13 s | −49% |
-| Peak build RSS | 742 MB | 746 MB | ~0% |
-| JavaScript bundle | 1,433 KB (424 KB gzip) | 853 KB (272 KB gzip) | −40% |
-| CSS bundle | 348 KB | 25 KB | −93% |
+| Web build (`npm run build`) | 18.08 s | 9.61 s | −47% |
+| Peak build RSS | 742 MB | 764 MB | +3% |
+| JavaScript bundle | 1,433 KB (424 KB gzip) | 747 KB (237 KB gzip) | −48% |
+| CSS bundle | 348 KB | 31 KB | −91% |
 | `dist/` output | 7.5 MB | 1.7 MB | −77% |
-| Desktop app (unpacked) | 260 MB | 23.0 MB (single binary) | −91% |
-| Linux installer (`.deb`) | 80 MB | 7.67 MB | −90% |
+| Desktop app (unpacked) | 260 MB | 23.1 MB (single binary) | −91% |
+| Linux installer (`.deb`) | 80 MB | 7.72 MB | −90% |
 | Installed npm packages | 978 | 112 | −89% |
 | `node_modules` | 745 MB | 299 MB | −60% |
-| Source lines (frontend/backend) | 8,965 (Vue/JS/SCSS) | 3,680 (TS/Vue) + 1,096 (Rust) = 4,776 | −47% |
+| Source lines (frontend/backend) | 8,965 (Vue/JS/SCSS) | 4,352 (TS/Vue) + 1,188 (Rust) = 5,540 | −38% |
 | Runtime npm dependencies | 23 | 10 | −57% |
-| Automated tests | 0 (`npm test` was `echo success`) | 22 unit + 5 e2e + 7 Rust = 34 | +34 |
+| Automated tests | 0 (`npm test` was `echo success`) | 23 unit + 16 e2e + 8 Rust = 47 | +47 |
 
 What changed in practice:
 
 - **A tenth of the desktop footprint.** Tauri uses the operating system's WebView instead of
-  shipping Chromium and Node: the Linux installer went from 80 MB to 7.67 MB.
+  shipping Chromium and Node: the Linux installer went from 80 MB to 7.72 MB.
 - **Faster, smaller web build.** Vite + Tailwind replace webpack + Bootstrap: the JS bundle is
-  ~40% smaller and CSS ~93% smaller.
+  ~48% smaller and CSS ~91% smaller.
 - **Real persistence.** Data moved from IndexedDB plus `localStorage` blobs to a transactional
   SQLite database with normalized tasks, subtasks, lists and repeating events. Old
   `.wtdb` backups still import, and export keeps the legacy format for round-tripping.
@@ -116,11 +139,31 @@ npm run tauri:build  # production desktop bundle
 Tests:
 
 ```bash
-npm test                              # Vitest unit tests
+npm test                              # Vitest unit tests (23)
 npx playwright install chromium       # once
-npm run test:e2e                      # Playwright end-to-end tests
-cd src-tauri && cargo test            # Rust backend tests
+npm run test:e2e                      # Playwright end-to-end tests (16)
+cd src-tauri && cargo test            # Rust backend tests (8)
 ```
+
+The e2e suite drives a real browser against the dev server (`npm run dev` on port 1420) and
+needs Chromium from Playwright. It covers task, subtask and list drag and drop, persistence
+across reloads, recurring events and legacy import.
+
+## Releases
+
+Releases are automated. Pushing a `v*` tag builds installers for Linux, macOS and Windows on
+GitHub Actions and publishes them to the release:
+
+```bash
+npm version 3.0.1 --no-git-tag-version   # or edit the three version files by hand
+git commit -am "chore(release): v3.0.1"
+git tag -a v3.0.1 -m "Vertea v3.0.1"
+git push origin main --follow-tags
+```
+
+The version lives in exactly three places and they must agree: `package.json`,
+`src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`. The workflow re-runs type-checks and
+all three test suites before it bundles anything, so a broken tag fails before publishing.
 
 ## Data
 
