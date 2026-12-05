@@ -71,9 +71,10 @@ function onTextClick(event: MouseEvent) {
 /** Hover actions appear after a beat, so a quick press is never raced by them. */
 function showActive() {
   if (editing.value || placeholder.value || !container.value) return;
+  if (dragState.kind) return;
   if (hoverTimer !== null) clearTimeout(hoverTimer);
   hoverTimer = window.setTimeout(() => {
-    if (!container.value || editing.value) return;
+    if (!container.value || editing.value || dragState.kind) return;
     if (activeTodo.value?.container === container.value) return;
     activeTodo.value = {
       toDo: props.task,
@@ -98,6 +99,7 @@ function onPointerDown(event: PointerEvent) {
   if (event.button !== 0 || editing.value || placeholder.value) return;
   if ((event.target as HTMLElement).closest("a")) return;
   if (event.pointerType === "mouse" && event.ctrlKey) return;
+  if (dragState.kind) return; // a held item keeps other rows inert
   const node = container.value;
   if (!node) return;
   const rect = node.getBoundingClientRect();
@@ -117,6 +119,7 @@ function onPointerDown(event: PointerEvent) {
     }
   });
 }
+
 
 const timeLabel = computed(() => formatTime(props.task.time, config.language));
 </script>

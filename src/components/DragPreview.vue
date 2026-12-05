@@ -15,7 +15,8 @@ let lastX = 0;
 
 const visible = computed(() => dragState.active && dragState.kind !== null);
 const offsetX = computed(() => (dragState.kind === "list" ? 0 : 18));
-const offsetY = -14;
+// Above the cursor, so the card never covers the gap it is marking.
+const offsetY = -34;
 
 function tick(): void {
   const node = el.value;

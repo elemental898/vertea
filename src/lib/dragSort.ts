@@ -6,15 +6,14 @@
  * move up into the freed space. As the pointer moves, an empty "free field"
  * gap is spliced between rows at the landing spot and re-spliced as you go, so
  * Vue's TransitionGroup glides siblings aside. Custom lists reorder live the
- * same way. Hit-testing is geometric over cached list rects, refreshed on
- * scroll, so day and custom lists highlight and accept drops alike. Esc
- * cancels; release commits.
+ * same way. The DOM answers which column is under the pointer, so day and
+ * custom lists accept drops alike. Esc cancels; release commits.
  */
 import { reactive } from "vue";
 import type { Task } from "../types";
 import { newTask } from "../types";
 import { activeTodo } from "../stores/ui";
-import { customLists, insertTodo, removeTodo, reorderWithConfig, saveCustomLists, saveList, todoLists } from "../stores/todoLists";
+import { customLists, insertTodo, saveCustomLists, saveList, todoLists } from "../stores/todoLists";
 import { refreshDayNotifications } from "./notifications";
 
 export type DragKind = "task" | "list";
@@ -55,7 +54,7 @@ export function isPlaceholderTask(task: Task): boolean {
 const HOLD_MS = 150;
 const MOVE_PX = 8;
 const GAP_DELAY_PX = 10; // gap opens once you actually move away from the grab point
-const EDGE = 44;
+const EDGE = 20;
 const EDGE_SPEED = 11;
 
 let placeholderSeq = 0;
@@ -65,7 +64,7 @@ let grabX = 0;
 let grabY = 0;
 let raf = 0;
 let needsPlacement = false;
-let listRects: { id: string; el: HTMLElement; left: number; top: number; right: number; bottom: number; scroller: HTMLElement | null }[] = [];
+let listRects: { id: string; el: HTMLElement; left: number; top: number; right: number; bottom: number }[] = [];
 let scrollBindings: { scroller: HTMLElement; handler: () => void }[] = [];
 
 /** Nearest ancestor that actually scrolls, for edge auto-scroll. */
@@ -85,68 +84,120 @@ function unbindScrollers(): void {
 function collectRects(): void {
   unbindScrollers();
   listRects = [];
+  const scrollers = new Set<HTMLElement>();
   for (const el of document.querySelectorAll<HTMLElement>("[data-droplist]")) {
     const id = el.dataset.droplist;
     if (!id) continue;
     const rect = el.getBoundingClientRect();
+    listRects.push({ id, el, left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
     const scroller = findScroller(el);
-    listRects.push({ id, el, left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, scroller });
-    if (scroller) {
-      const handler = () => collectRects();
-      scroller.addEventListener("scroll", handler, { passive: true });
-      scrollBindings.push({ scroller, handler });
+    if (scroller) scrollers.add(scroller);
+  }
+  for (const scroller of scrollers) {
+    const handler = () => collectRects();
+    scroller.addEventListener("scroll", handler, { passive: true });
+    scrollBindings.push({ scroller, handler });
+  }
+}
+
+/**
+ * Scroll containers whose content is under the cursor, once per scroller, so
+ * two columns sharing one container never fight each other's direction.
+ */
+function autoScroll(): void {
+  // Only task drags scroll; a list drag would make the week crawl sideways.
+  if (dragState.kind !== "task") return;
+  for (const entry of listRects) {
+    if (dragState.y < entry.top || dragState.y > entry.bottom) continue;
+    if (dragState.x < entry.left || dragState.x > entry.right) continue;
+    const scroller = findScroller(entry.el);
+    if (!scroller) return;
+    // Scroll only in the direction the cursor actually pushes, and only when
+    // that axis has somewhere to go: nudging a clamped edge keeps firing
+    // scroll events, which is what made the whole grid jump and flicker.
+    const rect = scroller.getBoundingClientRect();
+    const roomX = scroller.scrollWidth - scroller.clientWidth;
+    const roomY = scroller.scrollHeight - scroller.clientHeight;
+    const top = dragState.y - rect.top;
+    const bottom = rect.bottom - dragState.y;
+    const left = dragState.x - rect.left;
+    const right = rect.right - dragState.x;
+    let dy = 0;
+    let dx = 0;
+    if (roomY > 1) {
+      if (top < EDGE && top < bottom) dy = -EDGE_SPEED;
+      else if (bottom < EDGE) dy = EDGE_SPEED;
     }
+    if (roomX > 1) {
+      if (left < EDGE && left < right) dx = -EDGE_SPEED;
+      else if (right < EDGE) dx = EDGE_SPEED;
+    }
+    if (dy) {
+      const next = Math.min(roomY, Math.max(0, scroller.scrollTop + dy));
+      if (next !== scroller.scrollTop) scroller.scrollTop = next;
+    }
+    if (dx) {
+      const next = Math.min(roomX, Math.max(0, scroller.scrollLeft + dx));
+      if (next !== scroller.scrollLeft) scroller.scrollLeft = next;
+    }
+    return;
   }
 }
 
 function frame(): void {
   if (!dragState.kind) return;
-  let hover: string | null = null;
-  for (const entry of listRects) {
-    const scroller = entry.scroller;
-    if (scroller) {
-      // Auto-scroll at the edges; rects refresh via the scroll listener.
-      if (dragState.y > entry.top && dragState.y - entry.top < EDGE) scroller.scrollTop -= EDGE_SPEED;
-      else if (dragState.y < entry.bottom && entry.bottom - dragState.y < EDGE) scroller.scrollTop += EDGE_SPEED;
-      if (dragState.x > entry.left && dragState.x - entry.left < EDGE) scroller.scrollLeft -= EDGE_SPEED;
-      else if (dragState.x < entry.right && entry.right - dragState.x < EDGE) scroller.scrollLeft += EDGE_SPEED;
-    }
-    if (!hover && dragState.x >= entry.left && dragState.x <= entry.right && dragState.y >= entry.top && dragState.y <= entry.bottom) {
-      hover = entry.id;
-    }
-  }
+  autoScroll();
+  // Ask the DOM which column is under the pointer: cached rects from every
+  // column overlap (week grid + custom lists share vertical space), and
+  // taking the first rect match sent drops into a neighbouring day.
+  const at = document.elementFromPoint(dragState.x, dragState.y);
+  const hover = at?.closest<HTMLElement>("[data-droplist]")?.dataset.droplist ?? null;
   if (dragState.overListId !== hover) dragState.overListId = hover;
-  if (needsPlacement) {
-    needsPlacement = false;
-    if (dragState.kind === "task" && hover) placePlaceholder(hover);
-    if (dragState.kind === "list") {
-      if (!slotsReady) {
-        captureListSlots();
-        slotsReady = listSlots.length > 0;
-      }
-      if (slotsReady) moveListLive();
+  if (dragState.kind === "list") {
+    if (!slotsReady) {
+      captureListSlots();
+      slotsReady = listSlots.length > 0;
     }
+    if (slotsReady) moveListLive();
+  } else if (hover) {
+    // Re-place whenever the hovered list changes, not only on pointer moves:
+    // scroll and settle animations move rows under a still pointer too.
+    if (needsPlacement || liftListId !== hover) {
+      needsPlacement = false;
+      placePlaceholder(hover);
+    }
+  } else {
+    needsPlacement = false;
   }
   raf = requestAnimationFrame(frame);
 }
 
 /**
- * Real-task index the gap maps to in the given list, from row geometry.
- * The placeholder itself renders no row, so rows align 1:1 with real tasks.
- * Hovering below the last row lets the gap ride up to the cursor's ruled
- * line, so dropping into empty space keeps the free fields you aimed at.
+ * Real-task index the gap maps to in the given list. Rows mid-FLIP carry a
+ * transform, so their rects lie about where they will rest; the transform's
+ * translate component is subtracted to get the resting position.
  */
 function targetIndex(listId: string): number {
   const list = todoLists[listId];
   if (!list) return 0;
   const listEl = document.querySelector<HTMLElement>(`[data-droplist="${CSS.escape(listId)}"]`);
   if (!listEl) return list.length;
-  const rows = Array.from(listEl.querySelectorAll<HTMLElement>("[data-dragrow]:not([data-placeholder])"));
-  for (let i = 0; i < rows.length; i++) {
-    const rect = rows[i].getBoundingClientRect();
-    if (dragState.y < rect.top + rect.height / 2) return i;
+  const rows = Array.from(listEl.querySelectorAll<HTMLElement>("[data-dragrow]"));
+  let count = 0;
+  for (const row of rows) {
+    if (row.hasAttribute("data-placeholder")) continue;
+    if (dragState.y < restingTop(row) + row.offsetHeight / 2) return count;
+    count++;
   }
-  return rows.length;
+  return count;
+}
+
+/** Top edge of a row where it will rest, ignoring an in-flight FLIP transform. */
+function restingTop(row: HTMLElement): number {
+  let top = row.getBoundingClientRect().top;
+  const transform = getComputedStyle(row).transform;
+  if (transform && transform !== "none") top -= new DOMMatrixReadOnly(transform).m42;
+  return top;
 }
 
 /** Splice (or re-splice) the gap so it sits where the item would land. */
@@ -305,6 +356,9 @@ export function beginTaskDrag(options: {
 }): void {
   const task = todoLists[options.listId]?.[options.index];
   if (!task || isPlaceholderTask(task) || dragState.kind) return;
+  // A list can be reloaded/regenerated between press and hold; identify the
+  // task by id so the lift still finds it in the fresher array.
+  const taskId = task.id;
   dragState.kind = "task";
   dragState.active = false;
   dragState.sourceListId = options.listId;
@@ -321,7 +375,7 @@ export function beginTaskDrag(options: {
   beginDrag({
     activate: () => {
       const source = todoLists[options.listId];
-      const at = source ? source.indexOf(task) : -1;
+      const at = source ? source.findIndex((entry) => entry.id === taskId) : -1;
       if (at < 0) return false;
       activeTodo.value = null;
       // Collapse the source list: everything below moves up right away.
@@ -332,12 +386,17 @@ export function beginTaskDrag(options: {
       return true;
     },
     commit: async () => {
-      const target = dragState.overListId ?? options.listId;
-      const at = lift ? Math.max(0, targetIndex(target)) : Math.min(dragState.sourceIndex, todoLists[target]?.length ?? 0);
+      // The gap's own list and index are authoritative: whatever the pointer
+      // hover reported last, the visual landing spot is what the user aimed at.
+      const target = lift ? liftListId : dragState.overListId ?? options.listId;
+      let at = Math.min(dragState.sourceIndex, todoLists[target]?.length ?? 0);
       if (lift) {
         const holder = todoLists[liftListId];
         const index = holder ? holder.indexOf(lift) : -1;
-        if (index >= 0) holder.splice(index, 1);
+        if (index >= 0) {
+          at = index;
+          holder.splice(index, 1);
+        }
       }
       if (target !== original.listId) {
         original.repeatingEvent = null;
@@ -345,7 +404,6 @@ export function beginTaskDrag(options: {
       }
       insertTodo(target, Math.min(at, todoLists[target]?.length ?? 0), original);
       lift = null;
-      await reorderWithConfig(target);
       await saveList(target);
       if (target !== options.listId) await saveList(options.listId);
       refreshDayNotifications(target);
