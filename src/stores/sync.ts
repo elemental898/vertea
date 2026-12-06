@@ -140,18 +140,21 @@ export async function push(): Promise<boolean> {
   }
 }
 
-/**
- * Pull from the remote and, when it wins, import it.
- *
- * `apply` is injected because importing means reloading every store in the app;
- * the caller owns that refresh while this module owns the decision.
- */
 /** True when the last failure was a remote file that failed validation. */
 export function remoteDamaged(): boolean {
   return isRemoteDamage(sync.lastError);
 }
 
-export async function pull(apply?: (snapshot: Record<string, unknown>) => Promise<void> | void): Promise<"pulled" | "pushed" | "unchanged" | "failed"> {
+/**
+ * Pull from the remote and, when it wins, import it.
+ *
+ * A pull that imports replaces the database under the running app. The stores
+ * in memory still hold the old data, and the next edit would write it straight
+ * back over the import, so the page reloads to pick up what arrived. Only a
+ * reload covers everything — every day list, custom lists, categories,
+ * recurring events and settings — without a refresh path that can miss one.
+ */
+export async function pull(): Promise<"pulled" | "pushed" | "unchanged" | "failed"> {
   if (!credentials || running) return "unchanged";
   running = true;
   sync.state = "syncing";
@@ -188,8 +191,8 @@ export async function pull(apply?: (snapshot: Record<string, unknown>) => Promis
       // A failed post-import push must not undo a successful import; the
       // interval and change triggers retry.
     }
-    if (apply) await apply(merged);
     markSynced("pull");
+    window.location.reload();
     return "pulled";
   } catch (error) {
     sync.state = "error";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deviceId, isRemoteDamage, mergeSnapshot, normalizeProviderUrl, parseConfig, validateSnapshot } from "../../src/lib/syncCore";
+import { SCHEMA_VERSION, deviceId, isRemoteDamage, mergeSnapshot, normalizeProviderUrl, parseConfig, validateSnapshot } from "../../src/lib/syncCore";
 import type { Config } from "../../src/types";
 
 const baseConfig = { lastDayOpened: "20261205", firstTimeOpen: false, version: "3.2.0", darkTheme: true, language: "en" } as unknown as Config;
@@ -123,5 +123,25 @@ describe("nextcloud URL destinations", () => {
     expect(
       normalizeProviderUrl("nextcloud", "https://box.etwan.com/cloud/remote.php/dav/files/me/Vertea", "me")
     ).toBe("https://box.etwan.com/cloud/remote.php/dav/files/me/Vertea");
+  });
+});
+
+describe("validateSnapshot schema guard", () => {
+  const base = () => ({ config: "{}", todoLists: {}, vertea: { schema: 3 } });
+
+  it("accepts a snapshot from this schema", () => {
+    expect(validateSnapshot(base()).ok).toBe(true);
+  });
+
+  it("accepts one written before schema numbers were recorded", () => {
+    const older = base();
+    delete (older.vertea as { schema?: number }).schema;
+    expect(validateSnapshot(older).ok).toBe(true);
+  });
+
+  it("refuses a snapshot from a newer build rather than dropping its data", () => {
+    const newer = base();
+    newer.vertea.schema = SCHEMA_VERSION + 1;
+    expect(validateSnapshot(newer)).toEqual({ ok: false, reason: "sync.errorNewerSchema" });
   });
 });

@@ -99,10 +99,8 @@ onMounted(async () => {
   // and a slow network must not look like a hang.
   void initSync(config).then(async () => {
     if (sync.enabled && sync.configured) {
-      const outcome = await pull();
-      // A pull that replaced local data means every store is stale; a reload is
-      // the one refresh path that cannot miss a list or a setting.
-      if (outcome === "pulled") window.location.reload();
+      // pull() reloads by itself when the remote won.
+      await pull();
     }
   });
   restoreTimer();

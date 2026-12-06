@@ -14,6 +14,9 @@ export const SNAPSHOT_SECTIONS = ["config", "customTodoListIds", "categories", "
 /** Settings a device must never receive from another device. */
 const DEVICE_LOCAL_SETTINGS: (keyof Config)[] = ["lastDayOpened", "firstTimeOpen", "version"];
 
+/** Mirrors `SCHEMA_VERSION` in `src-tauri/src/db.rs`. */
+export const SCHEMA_VERSION = 3;
+
 export interface ValidationResult {
   ok: boolean;
   /** Key of the i18n string explaining the failure, when `ok` is false. */
@@ -36,6 +39,13 @@ export function validateSnapshot(snapshot: unknown): ValidationResult {
   }
   if (!data.todoLists || typeof data.todoLists !== "object" || Array.isArray(data.todoLists)) {
     return { ok: false, reason: "sync.errorNoLists" };
+  }
+  // A snapshot written by a newer build may carry data this one does not know
+  // how to store. Importing it would drop that data on the next push, so the
+  // file is refused instead — the user is told to update the older device.
+  const schema = (data.vertea as { schema?: unknown } | undefined)?.schema;
+  if (typeof schema === "number" && schema > SCHEMA_VERSION) {
+    return { ok: false, reason: "sync.errorNewerSchema" };
   }
   for (const [listId, tasks] of Object.entries(data.todoLists as Record<string, unknown>)) {
     if (!Array.isArray(tasks)) return { ok: false, reason: "sync.errorListShape" };

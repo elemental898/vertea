@@ -63,9 +63,9 @@ async function finish(): Promise<void> {
     updateConfig("syncEnabled", true);
     // First pull: an empty remote gets this device's data pushed up; an
     // existing remote means the wizard ends with the freshest data applied.
-    const outcome = await pull();
+    // A winning pull reloads the page; an empty remote gets pushed up below.
+    await pull();
     emit("update:open", false);
-    if (outcome === "pulled") window.location.reload();
   } catch (error) {
     testError.value = error instanceof Error ? error.message : String(error);
   } finally {

@@ -83,6 +83,9 @@ Configured in **Settings → Sync**:
 - **Sync after changes** — a local write schedules a push, debounced so a burst
   of edits becomes one request (4 s after the last change).
 - **Sync every N minutes** — a pull on an interval (1, 5, 15, 30 or 60 minutes).
+  When the remote turns out to be newer, it is imported and the window reloads,
+  because every list, category and setting in memory would otherwise be stale
+  and the next edit would write the old data back over the import.
 - **Sync when Vertea closes** — a final push on quit or window close, skipped
   when the app keeps running in the tray. It fetches first and refuses to write
   when the remote is newer than this device, so closing a stale install cannot
@@ -123,7 +126,8 @@ Files land in `<app data>/backups/vertea-pre-sync-YYYYMMDD-HHMMSS.json`, with a
 lost. The ten newest are kept.
 
 A remote file that is not valid JSON, is missing its settings or its list map,
-or contains a task without text is **rejected**: nothing is imported and the
+contains a task without text, or was written with a newer database schema is
+**rejected**: nothing is imported and the
 error is shown in **Settings → Sync**. A half-uploaded or unrelated file can
 never overwrite a working database.
 

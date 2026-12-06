@@ -65,9 +65,9 @@ async function repairRemote(): Promise<void> {
 }
 
 async function syncNow(): Promise<void> {
+  // A winning pull reloads the page itself; otherwise this device pushes.
   const result = await pull();
   if (result === "unchanged" || result === "failed") await push();
-  else if (result === "pulled") window.location.reload();
 }
 
 async function toggleAutostart(value: boolean) {
