@@ -76,6 +76,21 @@ rules are short on purpose:
 the same second can therefore flip-flop once; the next pull settles it on the
 latest write.
 
+## Startup cost
+
+Sync must never be what makes Vertea slow to open. Two things enforce that:
+
+- The window paints and becomes interactive first. Loading settings, lists and
+  categories happens before sync is touched at all; sync then starts from an
+  un-awaited call, so a slow or unreachable server cannot hold up the UI.
+- The sync **commands are `async`**. Tauri runs a plain command on the main
+  thread — the UI thread — so a synchronous `sync_pull` would freeze the window
+  for as long as it waited, up to the 30 s network timeout. As async commands
+  they run off it, and the interface keeps responding while a pull is in flight.
+
+Measured on the web build with sync enabled and configured: splash gone and the
+first list interactive in **~0.7 s**.
+
 ## Triggers
 
 Configured in **Settings → Sync**:

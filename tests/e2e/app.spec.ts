@@ -878,23 +878,28 @@ test("priority auto-sort lifts a high-priority task above plain ones", async ({ 
 });
 
 test("an overdue task shows elapsed time in red", async ({ page }) => {
-  const column = page.locator(`#list${DAY()}`);
-  await addTask(page, "overdue chore");
-  // Set a time in the past through the task modal is heavy; seed directly.
-  await page.evaluate((today) => {
+  // The due instant is derived from the day list id, so the task has to live in
+  // yesterday's list. A fixed "00:30" only counted as past after half past
+  // midnight; yesterday's 09:00 is always in the past whenever this runs.
+  const yesterday = await page.evaluate(() => {
+    const day = new Date(Date.now() - 86_400_000);
+    return `${day.getFullYear()}${String(day.getMonth() + 1).padStart(2, "0")}${String(day.getDate()).padStart(2, "0")}`;
+  });
+  await page.evaluate((day) => {
     const raw = localStorage.getItem("vertea.browser")!;
-    const data = JSON.parse(raw) as { lists: Record<string, { text: string; time: string | null; alarm: boolean }[]> };
-    const list = data.lists[today] ?? (data.lists[today] = []);
-    const task = list.find((entry) => entry.text === "overdue chore");
-    if (task) {
-      task.time = "00:30";
-      task.alarm = true;
-    }
+    const data = JSON.parse(raw) as { lists: Record<string, Record<string, unknown>[]> };
+    data.lists[day] = [
+      { text: "overdue chore", checked: false, listId: day, time: "09:00", alarm: true }
+    ];
     localStorage.setItem("vertea.browser", JSON.stringify(data));
-  }, DAY());
+  }, yesterday);
   await page.reload();
   await ready(page);
-  await expect(page.locator(`#list${DAY()}`).locator("[data-overdue]")).toBeVisible();
+  const overdue = page.locator(`#list${yesterday}`).locator("[data-overdue]");
+  await expect(overdue).toBeVisible();
+  await expect(overdue).toHaveClass(/text-red-600/);
+  // It must say how long, not just that it is late.
+  await expect(overdue).not.toBeEmpty();
 });
 
 test("sync settings show the wizard entry and an honest status", async ({ page }) => {

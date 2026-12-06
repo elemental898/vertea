@@ -138,7 +138,7 @@ fn credentials(app: &AppHandle) -> Result<std::path::PathBuf, String> {
 }
 
 #[tauri::command]
-pub fn sync_save_config(app: AppHandle, config: SyncConfig) -> CmdResult<()> {
+pub async fn sync_save_config(app: AppHandle, config: SyncConfig) -> CmdResult<()> {
     sync::save_config(&credentials(&app)?, &config)
 }
 
@@ -150,12 +150,12 @@ pub fn sync_load_config(app: AppHandle) -> CmdResult<Option<SyncConfig>> {
 /// Probe the configured store: real requests, so the wizard can confirm the
 /// credentials work before committing to them.
 #[tauri::command]
-pub fn sync_test(config: SyncConfig) -> CmdResult<Vec<String>> {
+pub async fn sync_test(config: SyncConfig) -> CmdResult<Vec<String>> {
     sync::probe(&config)
 }
 
 #[tauri::command]
-pub fn sync_pull(app: AppHandle, db: State<'_, Db>, config: SyncConfig, stamp: i64, device: String) -> CmdResult<sync::PullResult> {
+pub async fn sync_pull(app: AppHandle, db: State<'_, Db>, config: SyncConfig, stamp: i64, device: String) -> CmdResult<sync::PullResult> {
     let backups = app.path().app_data_dir().map_err(err)?.join("backups");
     sync::pull(&db, &config, stamp, &device, &backups)
 }
@@ -168,13 +168,13 @@ pub fn sync_apply(db: State<'_, Db>, snapshot: Value) -> CmdResult<()> {
 }
 
 #[tauri::command]
-pub fn sync_push(app: AppHandle, db: State<'_, Db>, config: SyncConfig, stamp: i64, device: String) -> CmdResult<()> {
+pub async fn sync_push(app: AppHandle, db: State<'_, Db>, config: SyncConfig, stamp: i64, device: String) -> CmdResult<()> {
     let backups = app.path().app_data_dir().map_err(err)?.join("backups");
     sync::push(&db, &config, stamp, &device, Some(&backups))
 }
 
 #[tauri::command]
-pub fn sync_forget(config: SyncConfig) -> CmdResult<()> {
+pub async fn sync_forget(config: SyncConfig) -> CmdResult<()> {
     sync::forget(&config)
 }
 
