@@ -3,7 +3,7 @@ import { reactive, ref } from "vue";
 import { PhArrowsLeftRight, PhBell, PhCloudArrowDown, PhCloudArrowUp, PhEye, PhFlask, PhGlobe, PhChartPie, PhPlay, PhShuffle, PhSliders, PhTag, PhXCircle } from "@phosphor-icons/vue";
 import CategoriesTab from "./config/CategoriesTab.vue";
 import SyncTab from "./config/SyncTab.vue";
-import { pull, push, reconfigure, remoteDamaged, repair, sync } from "../stores/sync";
+import { pull, push, reconfigure, remoteDamaged, sync } from "../stores/sync";
 import BaseModal from "../components/BaseModal.vue";
 import ConfirmModal from "../components/ConfirmModal.vue";
 import type { Config } from "../types";
@@ -59,8 +59,9 @@ function set<K extends keyof Config>(key: K, value: Config[K]) {
   if (key === "language") void syncTrayMenu(useI18n().t("ui.open"), useI18n().t("ui.quit"));
 }
 
+/** Overwrite a remote that failed validation with this device's data. */
 async function repairRemote(): Promise<void> {
-  if (await repair()) await syncNow();
+  if (await push()) await syncNow();
 }
 
 async function syncNow(): Promise<void> {

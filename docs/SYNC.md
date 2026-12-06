@@ -104,10 +104,19 @@ edit and push back, pull the newer state into the first, then delete with
 
 ## Backups and damaged files
 
-Importing a remote snapshot replaces local data, so before any import Vertea
-writes the current database to
-`<app data>/backups/vertea-pre-sync-YYYYMMDD-HHMMSS.json` and keeps the ten
-newest.
+Every overwrite goes through a backup first, because whichever side loses a
+conflict would otherwise be gone:
+
+- **The remote wins** → the local database is written out before the import.
+- **The local database wins** → the remote file is downloaded and written out
+  before it is replaced.
+- **A push replaces an existing remote** (sync now, the wizard, the change
+  debounce, a repair, the final push on close) → the file already on the server
+  is saved before the new one is uploaded.
+
+Files land in `<app data>/backups/vertea-pre-sync-YYYYMMDD-HHMMSS.json`, with a
+`-1`, `-2`… suffix when two syncs happen in the same second so neither backup is
+lost. The ten newest are kept.
 
 A remote file that is not valid JSON, is missing its settings or its list map,
 or contains a task without text is **rejected**: nothing is imported and the

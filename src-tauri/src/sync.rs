@@ -243,6 +243,9 @@ pub fn pull(db: &Db, config: &SyncConfig, stamp: i64, device: &str, backups: &st
         .max(local_meta.get("syncStamp").and_then(Value::as_i64).unwrap_or(0));
     let remote_stamp = remote.body.get("vertea").and_then(|meta| meta.get("syncStamp")).and_then(Value::as_i64).unwrap_or(0);
     if local_stamp >= remote_stamp {
+        // Local wins, so the file we are about to overwrite is the only copy of
+        // whatever the other device had. Keep it before replacing it.
+        write_backup(backups, &remote.body)?;
         store(config, &agent, &stamped(&local, stamp, device))?;
         db.save_sync_stamp(stamp, device).map_err(|error| error.to_string())?;
         Ok(PullResult { snapshot: None, pushed: true })
@@ -259,8 +262,15 @@ fn write_backup(dir: &std::path::Path, snapshot: &Value) -> Result<(), String> {
         return Ok(());
     }
     std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+    // Second resolution plus a counter: two syncs inside one second must not
+    // overwrite each other's backup, or a conflict's only copy can vanish.
     let stamp = Local::now().format("%Y%m%d-%H%M%S");
-    let path = dir.join(format!("vertea-pre-sync-{stamp}.json"));
+    let mut path = dir.join(format!("vertea-pre-sync-{stamp}.json"));
+    let mut counter = 1;
+    while path.exists() {
+        path = dir.join(format!("vertea-pre-sync-{stamp}-{counter}.json"));
+        counter += 1;
+    }
     std::fs::write(&path, serde_json::to_string(snapshot).map_err(|e| e.to_string())?).map_err(|error| error.to_string())?;
     let mut backups: Vec<std::path::PathBuf> = std::fs::read_dir(dir)
         .map(|entries| {
@@ -281,11 +291,17 @@ fn write_backup(dir: &std::path::Path, snapshot: &Value) -> Result<(), String> {
 /// Push on the way out, without overwriting a snapshot another device wrote
 /// since this one last synced. A close must never lose a newer remote: fetch
 /// first and only write when local data is at least as fresh.
-pub fn push_on_exit(db: &Db, config: &SyncConfig, stamp: i64, device: &str) -> Result<(), String> {
+pub fn push_on_exit(
+    db: &Db,
+    config: &SyncConfig,
+    stamp: i64,
+    device: &str,
+    backups: &std::path::Path,
+) -> Result<(), String> {
     let agent = agent();
     let Ok(Some(remote)) = fetch(config, &agent) else {
         // No remote file (or an unreachable server): a normal push is safe.
-        return push(db, config, stamp, device);
+        return push(db, config, stamp, device, Some(backups));
     };
     let remote_stamp = remote
         .body
@@ -299,12 +315,29 @@ pub fn push_on_exit(db: &Db, config: &SyncConfig, stamp: i64, device: &str) -> R
         // pulls it instead.
         return Ok(());
     }
-    push(db, config, stamp, device)
+    push(db, config, stamp, device, Some(backups))
 }
 
 /// Push the current database as a fresh, stamped snapshot.
-pub fn push(db: &Db, config: &SyncConfig, stamp: i64, device: &str) -> Result<(), String> {
+///
+/// Overwriting a remote is destructive: the file being replaced may be the only
+/// copy of another device's data, so whatever is there is written to `backups`
+/// first. `None` skips that (tests, and callers with nowhere to write).
+pub fn push(
+    db: &Db,
+    config: &SyncConfig,
+    stamp: i64,
+    device: &str,
+    backups: Option<&std::path::Path>,
+) -> Result<(), String> {
     let agent = agent();
+    // Preserve the snapshot this push is about to replace. Without this the
+    // only copy of another device's data disappears on overwrite.
+    if let Some(dir) = backups {
+        if let Ok(Some(existing)) = fetch(config, &agent) {
+            write_backup(dir, &existing.body)?;
+        }
+    }
     let snapshot = db.export_backup().map_err(|error| error.to_string())?;
     store(config, &agent, &stamped(&snapshot, stamp, device))?;
     db.save_sync_stamp(stamp, device).map_err(|error| error.to_string())
@@ -614,7 +647,7 @@ mod tests {
         second
             .save_list("20261205", &[task("newer", "20261205")])
             .unwrap();
-        push(&second, &config, 2_000, "device-b").unwrap();
+        push(&second, &config, 2_000, "device-b", None).unwrap();
         assert_eq!(second.sync_stamp().unwrap(), 2_000);
         assert_eq!(server.remote().unwrap()["vertea"]["syncDevice"], json!("device-b"));
 
@@ -716,7 +749,7 @@ mod tests {
 
         // B edits and pushes; A must pull B's newer state rather than clobber it.
         device_b.save_list("20261205", &[task("from B", "20261205")]).unwrap();
-        push(&device_b, &config, 3_000, "device-b").unwrap();
+        push(&device_b, &config, 3_000, "device-b", None).unwrap();
         let third = pull(&device_a, &config, 4_000, "device-a", backups.path()).expect("A pulls");
         let snapshot = third.snapshot.expect("A's data is older, so it must import");
         device_a.import_backup(&snapshot).unwrap();
@@ -758,7 +791,7 @@ mod tests {
         assert_eq!(db.load_list("20261205").unwrap()[0].text, "rescued");
 
         // Repair = an explicit push, which the UI offers only for this error.
-        push(&db, &config, 2_000, "device-a").unwrap();
+        push(&db, &config, 2_000, "device-a", None).unwrap();
         let remote = fetch(&config, &agent()).unwrap().expect("repair writes a snapshot");
         assert_eq!(remote.body["todoLists"]["20261205"][0]["text"], json!("rescued"));
         // And the next pull is clean rather than failing forever.
@@ -772,6 +805,51 @@ mod tests {
     /// tasks with ordering, notes, subtasks, categories, recurring events and
     /// their dates, custom lists with their ordering, and settings including
     /// the theme.
+    /// Winning a conflict must not destroy the loser's data. Whichever side
+    /// loses, the file it had is written to the backup folder first.
+    #[test]
+    fn a_conflict_preserves_the_data_that_loses() {
+        let server = DavServer::spawn();
+        let config = server.config("secret");
+        let backups = tempfile::tempdir().unwrap();
+
+        // Device A writes and syncs.
+        let a = Db::open_in_memory().unwrap();
+        a.save_list("20261205", &[task("from A", "20261205")]).unwrap();
+        pull(&a, &config, 1_000, "device-a", backups.path()).unwrap();
+
+        // Device B has genuinely newer data and pushes it over A's snapshot.
+        let b = Db::open_in_memory().unwrap();
+        b.save_list("20261205", &[task("from B", "20261205")]).unwrap();
+        push(&b, &config, 5_000, "device-b", Some(backups.path())).unwrap();
+        assert_eq!(server.remote().unwrap()["todoLists"]["20261205"][0]["text"], json!("from B"));
+        let saved: Vec<String> = std::fs::read_dir(backups.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter_map(|e| std::fs::read_to_string(e.path()).ok())
+            .collect();
+        assert!(
+            saved.iter().any(|body| body.contains("from A")),
+            "overwriting a remote must keep the file it replaced"
+        );
+
+        // And when local wins, the remote it replaces is kept too.
+        let before = std::fs::read_dir(backups.path()).unwrap().count();
+        a.save_sync_stamp(9_000, "device-a").unwrap();
+        pull(&a, &config, 9_000, "device-a", backups.path()).unwrap();
+        assert_eq!(server.remote().unwrap()["todoLists"]["20261205"][0]["text"], json!("from A"));
+        let after: Vec<String> = std::fs::read_dir(backups.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter_map(|e| std::fs::read_to_string(e.path()).ok())
+            .collect();
+        assert!(after.len() > before, "a winning pull must back up the remote it replaced");
+        assert!(
+            after.iter().any(|body| body.contains("from B")),
+            "the overwritten remote must survive in backups"
+        );
+    }
+
     #[test]
     fn a_round_trip_carries_every_data_class() {
         let server = DavServer::spawn();
@@ -894,19 +972,20 @@ mod tests {
     fn closing_never_overwrites_a_snapshot_another_device_wrote() {
         let server = DavServer::spawn();
         let config = server.config("secret");
+        let no_backups = std::path::Path::new("");
 
         // This device last synced at 1_000.
         let mine = Db::open_in_memory().unwrap();
         mine.save_list("20261205", &[task("mine", "20261205")]).unwrap();
-        push(&mine, &config, 1_000, "device-a").unwrap();
+        push(&mine, &config, 1_000, "device-a", None).unwrap();
 
         // Another device writes something newer.
         let other = Db::open_in_memory().unwrap();
         other.save_list("20261205", &[task("theirs", "20261205")]).unwrap();
-        push(&other, &config, 5_000, "device-b").unwrap();
+        push(&other, &config, 5_000, "device-b", None).unwrap();
 
         // Closing must not clobber it, even though a stamp is offered.
-        push_on_exit(&mine, &config, 6_000, "device-a").unwrap();
+        push_on_exit(&mine, &config, 6_000, "device-a", no_backups).unwrap();
         let remote = server.remote().unwrap();
         assert_eq!(remote["todoLists"]["20261205"][0]["text"], json!("theirs"));
         assert_eq!(remote["vertea"]["syncDevice"], json!("device-b"));
@@ -915,7 +994,7 @@ mod tests {
 
         // When this device is the freshest, closing does write.
         mine.save_sync_stamp(9_000, "device-a").unwrap();
-        push_on_exit(&mine, &config, 9_000, "device-a").unwrap();
+        push_on_exit(&mine, &config, 9_000, "device-a", no_backups).unwrap();
         assert_eq!(server.remote().unwrap()["todoLists"]["20261205"][0]["text"], json!("mine"));
     }
 

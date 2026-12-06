@@ -83,32 +83,6 @@ export async function saveCredentials(next: SyncConfig): Promise<void> {
   sync.lastError = null;
 }
 
-/**
- * Replace a remote snapshot that failed validation.
- *
- * The corruption strategy is "detect, keep local, let the user decide". This is
- * that decision: upload this device's known-good data over the damaged file.
- * It is deliberately explicit — never automatic — because overwriting somebody
- * else's data is not something a background sync may decide on its own.
- */
-export async function repair(): Promise<boolean> {
-  if (!credentials || running) return false;
-  running = true;
-  sync.state = "syncing";
-  sync.lastError = null;
-  try {
-    await db.syncPush(credentials, stampNow(), deviceId());
-    markSynced("push");
-    return true;
-  } catch (error) {
-    sync.state = "error";
-    sync.lastError = syncErrorMessage(error);
-    return false;
-  } finally {
-    running = false;
-  }
-}
-
 export function currentCredentials(): SyncConfig | null {
   return credentials;
 }
@@ -142,7 +116,12 @@ export function teardown(): void {
   sync.state = "off";
 }
 
-/** Push local data up. Used by the wizard and the change debounce. */
+/**
+ * Push local data up. Used by the wizard, the change debounce and the repair.
+ *
+ * The desktop backend saves the remote file it replaces before uploading, so a
+ * push never destroys the only copy of another device's data.
+ */
 export async function push(): Promise<boolean> {
   if (!credentials || running) return false;
   running = true;

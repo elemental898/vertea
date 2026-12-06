@@ -168,8 +168,9 @@ pub fn sync_apply(db: State<'_, Db>, snapshot: Value) -> CmdResult<()> {
 }
 
 #[tauri::command]
-pub fn sync_push(db: State<'_, Db>, config: SyncConfig, stamp: i64, device: String) -> CmdResult<()> {
-    sync::push(&db, &config, stamp, &device)
+pub fn sync_push(app: AppHandle, db: State<'_, Db>, config: SyncConfig, stamp: i64, device: String) -> CmdResult<()> {
+    let backups = app.path().app_data_dir().map_err(err)?.join("backups");
+    sync::push(&db, &config, stamp, &device, Some(&backups))
 }
 
 #[tauri::command]
