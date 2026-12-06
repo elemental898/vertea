@@ -9,6 +9,11 @@ use crate::models::{Category, CustomList, LegacyCustomList, RepeatingEvent, Sear
 
 const SCHEMA_VERSION: i64 = 3;
 const CONFIG_KEY: &str = "config";
+/// The stamp of the last snapshot this device wrote, and who wrote it. Kept in
+/// the settings table (not the config JSON) so a snapshot can carry it and a
+/// pull can tell whether local data is newer than the remote file.
+const SYNC_STAMP_KEY: &str = "syncStamp";
+const SYNC_DEVICE_KEY: &str = "syncDevice";
 
 pub struct Db {
     pub conn: Mutex<Connection>,
@@ -84,6 +89,32 @@ impl Db {
                 Ok(config)
             }
         }
+    }
+
+    /// Last stamp this device wrote to the remote, or 0 when it never synced.
+    pub fn sync_stamp(&self) -> rusqlite::Result<i64> {
+        let conn = self.lock();
+        let raw: Option<String> = conn
+            .query_row("SELECT value FROM settings WHERE key = ?1", [SYNC_STAMP_KEY], |row| row.get(0))
+            .optional()?;
+        Ok(raw.and_then(|text| text.parse().ok()).unwrap_or(0))
+    }
+
+    /// Remember the stamp after a push. Without this the local side would always
+    /// look older than the remote and every pull would overwrite local edits.
+    pub fn save_sync_stamp(&self, stamp: i64, device: &str) -> rusqlite::Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO settings(key, value) VALUES(?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![SYNC_STAMP_KEY, stamp.to_string()],
+        )?;
+        conn.execute(
+            "INSERT INTO settings(key, value) VALUES(?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![SYNC_DEVICE_KEY, device],
+        )?;
+        Ok(())
     }
 
     pub fn save_config(&self, config: &Value) -> rusqlite::Result<()> {
@@ -495,7 +526,8 @@ impl Db {
             "vertea": {
                 "schema": SCHEMA_VERSION,
                 "exportedAt": Local::now().to_rfc3339(),
-                "engine": "tauri-rust-sqlite"
+                "engine": "tauri-rust-sqlite",
+                "syncStamp": self.sync_stamp()?,
             }
         }))
     }
@@ -614,7 +646,9 @@ impl Db {
              DELETE FROM repeating_event_dates;
              DELETE FROM repeating_events;
              DELETE FROM categories;
-             DELETE FROM settings;",
+             -- The sync stamp describes this device, not the data being replaced:
+             -- keeping it is what lets the next pull compare correctly.
+             DELETE FROM settings WHERE key NOT IN ('syncStamp', 'syncDevice');",
         )?;
         Ok(())
     }
@@ -1025,7 +1059,7 @@ mod tests {
 
     #[test]
     fn a_v2_database_gains_the_timer_columns_on_open() {
-        let path = tempfile::tempdir().unwrap().into_path().join("v2.db");
+        let path = tempfile::tempdir().unwrap().keep().join("v2.db");
         {
             // A v2 file: the tasks table predates duration/timer.
             let conn = rusqlite::Connection::open(&path).unwrap();
@@ -1054,6 +1088,25 @@ mod tests {
         assert_eq!(loaded.text, "old");
         assert_eq!(loaded.duration, None);
         assert!(loaded.timer.is_none());
+    }
+
+    #[test]
+    fn the_sync_stamp_outlives_a_data_import_but_not_a_sync_identity() {
+        let db = Db::open_in_memory().unwrap();
+        assert_eq!(db.sync_stamp().unwrap(), 0);
+        db.save_sync_stamp(1_765_000_000_000, "device-a").unwrap();
+        assert_eq!(db.sync_stamp().unwrap(), 1_765_000_000_000);
+
+        // An import replaces every list, yet this device's own clock must stay:
+        // otherwise the next pull would think local data is older than the file
+        // it just wrote and overwrite itself.
+        let snapshot = json!({ "config": "{}", "todoLists": { "20261205": [] } });
+        db.import_backup(&snapshot).unwrap();
+        assert_eq!(db.sync_stamp().unwrap(), 1_765_000_000_000);
+
+        // The exported snapshot carries it, so another device can compare.
+        let exported = db.export_backup().unwrap();
+        assert_eq!(exported["vertea"]["syncStamp"], json!(1_765_000_000_000_i64));
     }
 
     #[test]

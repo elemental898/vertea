@@ -78,6 +78,22 @@ Configured in **Settings → Sync**:
 
 **Sync now** performs a pull first, then pushes if nothing newer was found.
 
+## Testing a server without the UI
+
+The transport has a live interop test against any real WebDAV server (Nextcloud,
+Apache `mod_dav`, wsgidav). It is ignored in the normal suite because it needs a
+server; point it at a writable folder:
+
+```bash
+VERTEA_DAV_URL=http://127.0.0.1:8081/vertea \
+  cargo test --manifest-path src-tauri/Cargo.toml --lib live_webdav -- --ignored --nocapture
+```
+
+It exercises two devices in sequence: push from the first, import on the second,
+edit and push back, pull the newer state into the first, then delete with
+`forget` and confirm local data survives. Credentials come from
+`VERTEA_DAV_USER` / `VERTEA_DAV_PASS` when the server needs them.
+
 ## Backups and damaged files
 
 Importing a remote snapshot replaces local data, so before any import Vertea

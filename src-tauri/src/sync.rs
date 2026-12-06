@@ -224,6 +224,7 @@ pub fn pull(db: &Db, config: &SyncConfig, stamp: i64, device: &str, backups: &st
     let Some(remote) = fetch(config, &agent)? else {
         if local_has_data {
             store(config, &agent, &stamped(&local, stamp, device))?;
+            db.save_sync_stamp(stamp, device).map_err(|error| error.to_string())?;
         }
         return Ok(PullResult { snapshot: None, pushed: local_has_data });
     };
@@ -234,10 +235,16 @@ pub fn pull(db: &Db, config: &SyncConfig, stamp: i64, device: &str, backups: &st
         return Ok(PullResult { snapshot: Some(remote.body), pushed: false });
     }
 
-    let local_stamp = local_meta.get("syncStamp").and_then(Value::as_i64).unwrap_or(0);
+    // The device's own record is authoritative for "when did I last write?".
+    // The snapshot's own meta is a fallback for databases written before 3.2.
+    let local_stamp = db
+        .sync_stamp()
+        .map_err(|error| error.to_string())?
+        .max(local_meta.get("syncStamp").and_then(Value::as_i64).unwrap_or(0));
     let remote_stamp = remote.body.get("vertea").and_then(|meta| meta.get("syncStamp")).and_then(Value::as_i64).unwrap_or(0);
     if local_stamp >= remote_stamp {
         store(config, &agent, &stamped(&local, stamp, device))?;
+        db.save_sync_stamp(stamp, device).map_err(|error| error.to_string())?;
         Ok(PullResult { snapshot: None, pushed: true })
     } else {
         // Remote wins: back up local first, then let the frontend import.
@@ -275,7 +282,8 @@ fn write_backup(dir: &std::path::Path, snapshot: &Value) -> Result<(), String> {
 pub fn push(db: &Db, config: &SyncConfig, stamp: i64, device: &str) -> Result<(), String> {
     let agent = agent();
     let snapshot = db.export_backup().map_err(|error| error.to_string())?;
-    store(config, &agent, &stamped(&snapshot, stamp, device))
+    store(config, &agent, &stamped(&snapshot, stamp, device))?;
+    db.save_sync_stamp(stamp, device).map_err(|error| error.to_string())
 }
 
 fn has_tasks(snapshot: &Value) -> bool {
@@ -304,7 +312,6 @@ fn stamped(snapshot: &Value, stamp: i64, device: &str) -> String {
 pub fn probe(config: &SyncConfig) -> Result<Vec<String>, String> {
     const MARKER: &str = "vertea-probe.txt";
     let agent = agent();
-    transport(config)?;
     match transport(config)? {
         Transport::Dav => {
             let url = join_url(&config.url, MARKER);
@@ -352,6 +359,7 @@ pub fn save_config(path: &std::path::Path, config: &SyncConfig) -> Result<(), St
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::Task;
 
     fn dav(provider: &str) -> SyncConfig {
         SyncConfig {
@@ -431,6 +439,266 @@ mod tests {
         )
         .unwrap();
         assert_eq!(body["todoLists"]["20261205"][0]["text"], json!("kept"));
+    }
+
+    fn task(text: &str, list: &str) -> Task {
+        Task {
+            text: text.into(),
+            list_id: list.into(),
+            ..Task::default()
+        }
+    }
+
+    /// A minimal WebDAV-speaking server on a real TCP socket, so `pull`/`push`
+    /// exercise their actual request path: URL join, Basic auth, PUT body,
+    /// status handling.
+    struct DavServer {
+        addr: std::net::SocketAddr,
+        object: std::sync::Arc<std::sync::Mutex<Option<String>>>,
+    }
+
+    impl DavServer {
+        fn spawn() -> Self {
+            use std::io::{Read, Write};
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            let object: std::sync::Arc<std::sync::Mutex<Option<String>>> = Default::default();
+            let store = object.clone();
+            std::thread::spawn(move || {
+                while let Ok((mut stream, _)) = listener.accept() {
+                    let mut buffer = vec![0u8; 16 * 1024];
+                    let mut filled = 0;
+                    // Read the head, then exactly Content-Length bytes of body.
+                    let head_end = loop {
+                        if let Some(at) = buffer[..filled].windows(4).position(|w| w == b"\r\n\r\n") {
+                            break at + 4;
+                        }
+                        match stream.read(&mut buffer[filled..]) {
+                            Ok(0) | Err(_) => break 0,
+                            Ok(n) => filled += n,
+                        }
+                    };
+                    if head_end == 0 {
+                        continue;
+                    }
+                    let head = String::from_utf8_lossy(&buffer[..head_end]).to_string();
+                    let mut lines = head.lines();
+                    let first = lines.next().unwrap_or_default().to_string();
+                    let content_length: usize = lines
+                        .clone()
+                        .filter_map(|line| line.split_once(':'))
+                        .find(|(name, _)| name.trim().eq_ignore_ascii_case("content-length"))
+                        .and_then(|(_, value)| value.trim().parse().ok())
+                        .unwrap_or(0);
+                    while filled < head_end + content_length {
+                        match stream.read(&mut buffer[filled..]) {
+                            Ok(0) | Err(_) => break,
+                            Ok(n) => filled += n,
+                        }
+                    }
+                    let body = String::from_utf8_lossy(&buffer[head_end..filled]).to_string();
+                    let auth = lines
+                        .filter_map(|line| line.split_once(':'))
+                        .find(|(name, _)| name.trim().eq_ignore_ascii_case("authorization"))
+                        .map(|(_, value)| value.trim().to_string())
+                        .unwrap_or_default();
+                    let expected = format!(
+                        "Basic {}",
+                        base64::engine::general_purpose::STANDARD.encode("me:secret")
+                    );
+                    if auth != expected {
+                        let _ = stream.write_all(
+                            b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        );
+                        continue;
+                    }
+                    let mut parts = first.split_whitespace();
+                    let method = parts.next().unwrap_or_default().to_string();
+                    let path = parts.next().unwrap_or_default().to_string();
+                    let mut store = store.lock().unwrap();
+                    let response = if !path.ends_with(SNAPSHOT) {
+                        "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
+                    } else if method == "PUT" {
+                        *store = Some(body);
+                        "HTTP/1.1 201 Created\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
+                    } else if method == "DELETE" {
+                        *store = None;
+                        "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
+                    } else {
+                        match store.as_deref() {
+                            Some(data) => format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{data}",
+                                data.len()
+                            ),
+                            None => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
+                        }
+                    };
+                    let _ = stream.write_all(response.as_bytes());
+                }
+            });
+            Self { addr, object }
+        }
+
+        fn remote(&self) -> Option<Value> {
+            self.object
+                .lock()
+                .unwrap()
+                .as_deref()
+                .map(|text| serde_json::from_str(text).unwrap())
+        }
+
+        fn config(&self, password: &str) -> SyncConfig {
+            SyncConfig {
+                provider: "webdav".into(),
+                url: format!("http://{}/dav/vertea", self.addr),
+                username: "me".into(),
+                password: password.into(),
+            }
+        }
+    }
+
+    #[test]
+    fn a_full_round_trip_pushes_and_pulls_a_snapshot_over_real_http() {
+        let server = DavServer::spawn();
+        let config = server.config("secret");
+        let no_backups = std::path::Path::new("");
+
+        // 1. Empty remote: the first device pushes its data up.
+        let first = Db::open_in_memory().unwrap();
+        let mut seeded = task("synced", "20261205");
+        seeded.duration = Some(15);
+        first.save_list("20261205", &[seeded]).unwrap();
+        let outcome = pull(&first, &config, 1_000, "device-a", no_backups).unwrap();
+        assert!(outcome.snapshot.is_none() && outcome.pushed);
+        let remote = server.remote().expect("push must have stored the snapshot");
+        assert_eq!(remote["todoLists"]["20261205"][0]["text"], json!("synced"));
+        assert_eq!(remote["vertea"]["syncStamp"], json!(1_000));
+        assert_eq!(remote["vertea"]["syncDevice"], json!("device-a"));
+
+        // 2. Empty device with a populated remote: the snapshot is imported whole.
+        //    Import alone does not push; the caller applies it, then pushes.
+        let second = Db::open_in_memory().unwrap();
+        let outcome = pull(&second, &config, 2_000, "device-b", no_backups).unwrap();
+        let snapshot = outcome.snapshot.expect("empty device must import the remote");
+        assert!(!outcome.pushed);
+        assert_eq!(snapshot["todoLists"]["20261205"][0]["duration"], json!(15));
+        assert_eq!(server.remote().unwrap()["vertea"]["syncStamp"], json!(1_000));
+
+        // 3. A device that recorded its own newer stamp pushes instead of
+        //    importing — the regression that made every pull overwrite local
+        //    edits, because export_backup carried no stamp.
+        second
+            .save_list("20261205", &[task("newer", "20261205")])
+            .unwrap();
+        push(&second, &config, 2_000, "device-b").unwrap();
+        assert_eq!(second.sync_stamp().unwrap(), 2_000);
+        assert_eq!(server.remote().unwrap()["vertea"]["syncDevice"], json!("device-b"));
+
+        let outcome = pull(&second, &config, 3_000, "device-b", no_backups).unwrap();
+        assert!(outcome.snapshot.is_none() && outcome.pushed, "local must win over an older remote");
+        assert_eq!(server.remote().unwrap()["todoLists"]["20261205"][0]["text"], json!("newer"));
+
+        // 4. Forget removes the remote object and leaves local data alone.
+        forget(&config).unwrap();
+        assert!(server.remote().is_none());
+        assert_eq!(second.load_list("20261205").unwrap().len(), 1);
+    }
+
+    /// Live interop check against a real WebDAV server (wsgidav, Apache mod_dav,
+    /// Nextcloud...). Ignored by default because it needs a server; run it with
+    ///
+    /// ```text
+    /// VERTEA_DAV_URL=http://127.0.0.1:8081/vertea \
+    /// VERTEA_DAV_USER=me VERTEA_DAV_PASS=secret \
+    ///   cargo test --lib live_webdav -- --ignored --nocapture
+    /// ```
+    ///
+    /// Two databases play two devices: push from A, pull into B, push a newer
+    /// edit from B, pull it back into A, then delete via `forget`.
+    #[test]
+    #[ignore]
+    fn live_webdav_round_trip_between_two_devices() {
+        let Ok(url) = std::env::var("VERTEA_DAV_URL") else {
+            panic!("set VERTEA_DAV_URL to a writable WebDAV folder");
+        };
+        let config = SyncConfig {
+            provider: "webdav".into(),
+            url,
+            username: std::env::var("VERTEA_DAV_USER").unwrap_or_default(),
+            password: std::env::var("VERTEA_DAV_PASS").unwrap_or_default(),
+        };
+
+        // probe() proves the folder exists and the credentials work.
+        let found = probe(&config).expect("the folder must exist and accept these credentials");
+        println!("probe ok: {:?}", found);
+
+        let backups = tempfile::tempdir().unwrap();
+        let device_a = Db::open_in_memory().unwrap();
+        let device_b = Db::open_in_memory().unwrap();
+
+        // Start clean so a leftover file from an earlier run cannot win.
+        forget(&config).expect("delete must work (or report a missing file)");
+
+        let mut seeded = task("from A", "20261205");
+        seeded.duration = Some(30);
+        seeded.desc = "with notes".into();
+        device_a.save_list("20261205", &[seeded]).unwrap();
+        device_a
+            .save_custom_lists(&[crate::models::CustomList { id: "c1".into(), name: "Later".into(), position: 0 }])
+            .unwrap();
+
+        let first = pull(&device_a, &config, 1_000, "device-a", backups.path()).unwrap();
+        assert!(first.pushed && first.snapshot.is_none());
+
+        // The file really is on the server, with the stamp and device that wrote it.
+        let remote = fetch(&config, &agent()).unwrap().expect("snapshot must exist remotely");
+        assert_eq!(remote.body["vertea"]["syncStamp"], json!(1_000));
+        assert_eq!(remote.body["vertea"]["syncDevice"], json!("device-a"));
+        assert_eq!(remote.body["todoLists"]["20261205"][0]["text"], json!("from A"));
+
+        let second = pull(&device_b, &config, 2_000, "device-b", backups.path()).unwrap();
+        let snapshot = second.snapshot.expect("device B must import A's data");
+        device_b.import_backup(&snapshot).unwrap();
+        let imported = &device_b.load_list("20261205").unwrap()[0];
+        assert_eq!(imported.text, "from A");
+        assert_eq!(imported.duration, Some(30));
+        assert_eq!(imported.desc, "with notes");
+        assert_eq!(device_b.get_custom_lists().unwrap()[0].name, "Later");
+
+        // B edits and pushes; A must pull B's newer state rather than clobber it.
+        device_b.save_list("20261205", &[task("from B", "20261205")]).unwrap();
+        push(&device_b, &config, 3_000, "device-b").unwrap();
+        let third = pull(&device_a, &config, 4_000, "device-a", backups.path()).expect("A pulls");
+        let snapshot = third.snapshot.expect("A's data is older, so it must import");
+        device_a.import_backup(&snapshot).unwrap();
+        assert_eq!(device_a.load_list("20261205").unwrap()[0].text, "from B");
+
+        let backups_written = std::fs::read_dir(backups.path()).unwrap().count();
+        assert!(backups_written > 0, "a pre-import backup must exist");
+
+        forget(&config).unwrap();
+        assert!(fetch(&config, &agent()).unwrap().is_none(), "remote must be gone");
+        assert_eq!(device_a.load_list("20261205").unwrap().len(), 1, "local data survives forget");
+    }
+
+    #[test]
+    fn bad_credentials_and_corrupt_remote_files_fail_without_touching_local_data() {
+        let server = DavServer::spawn();
+        let no_backups = std::path::Path::new("");
+        let db = Db::open_in_memory().unwrap();
+        db.save_list("20261205", &[task("mine", "20261205")]).unwrap();
+
+        let wrong = server.config("not-the-password");
+        assert!(pull(&db, &wrong, 1_000, "device-a", no_backups).is_err());
+        assert!(probe(&wrong).is_err());
+
+        // A file that is not a Vertea snapshot is rejected, never imported.
+        *server.object.lock().unwrap() = Some("{\"hello\":\"world\"}".into());
+        match pull(&db, &server.config("secret"), 2_000, "device-a", no_backups) {
+            Err(error) => assert!(error.contains("incomplete"), "unexpected error: {error}"),
+            Ok(_) => panic!("a foreign file must not be accepted"),
+        }
+        assert_eq!(db.load_list("20261205").unwrap()[0].text, "mine");
     }
 
     #[test]
