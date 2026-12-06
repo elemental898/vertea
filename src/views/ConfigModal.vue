@@ -3,7 +3,7 @@ import { reactive, ref } from "vue";
 import { PhArrowsLeftRight, PhBell, PhCloudArrowDown, PhCloudArrowUp, PhEye, PhFlask, PhGlobe, PhChartPie, PhPlay, PhShuffle, PhSliders, PhTag, PhXCircle } from "@phosphor-icons/vue";
 import CategoriesTab from "./config/CategoriesTab.vue";
 import SyncTab from "./config/SyncTab.vue";
-import { pull, push, reconfigure, sync } from "../stores/sync";
+import { pull, push, reconfigure, remoteDamaged, repair, sync } from "../stores/sync";
 import BaseModal from "../components/BaseModal.vue";
 import ConfirmModal from "../components/ConfirmModal.vue";
 import type { Config } from "../types";
@@ -57,6 +57,10 @@ function set<K extends keyof Config>(key: K, value: Config[K]) {
   updateConfig(key, value);
   if (key === "syncEnabled" || key === "syncEveryMinutes" || key === "syncOnChange") reconfigure(config);
   if (key === "language") void syncTrayMenu(useI18n().t("ui.open"), useI18n().t("ui.quit"));
+}
+
+async function repairRemote(): Promise<void> {
+  if (await repair()) await syncNow();
 }
 
 async function syncNow(): Promise<void> {
@@ -266,6 +270,13 @@ function play() {
             </span>
           </div>
           <p v-if="sync.lastError" class="m-0 py-1 text-xs text-red-600">{{ sync.lastError }}</p>
+          <div v-if="remoteDamaged()" class="my-2 rounded border border-amber-400 p-2 text-xs">
+            <p class="m-0 pb-2">{{ $t("sync.remoteDamaged") }}</p>
+            <p class="m-0 pb-2 text-gray-500">{{ $t("sync.replaceRemoteHint") }}</p>
+            <button type="button" class="rounded border border-border px-2 py-1 dark:border-border-dark" :disabled="sync.state === 'syncing'" @click="repairRemote">
+              {{ $t("sync.replaceRemote") }}
+            </button>
+          </div>
           <div class="flex items-center justify-between py-3">
             <span>{{ $t("sync.connect") }}</span>
             <button type="button" class="flex w-40 items-center justify-center gap-2 rounded border border-border px-2 py-1 dark:border-border-dark" @click="syncWizardOpen = true">

@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  deviceId,
-  mergeSnapshot,
-  normalizeProviderUrl,
-  parseConfig,
-  validateSnapshot
-} from "../../src/lib/syncCore";
+import { deviceId, isRemoteDamage, mergeSnapshot, normalizeProviderUrl, parseConfig, validateSnapshot } from "../../src/lib/syncCore";
 import type { Config } from "../../src/types";
 
 const baseConfig = { lastDayOpened: "20261205", firstTimeOpen: false, version: "3.2.0", darkTheme: true, language: "en" } as unknown as Config;
@@ -85,5 +79,49 @@ describe("deviceId", () => {
     localStorage.clear();
     const first = deviceId();
     expect(deviceId()).toBe(first);
+  });
+});
+
+describe("isRemoteDamage", () => {
+  it("recognises a file that is not a snapshot and points at repair", () => {
+    expect(isRemoteDamage("the remote snapshot is not valid JSON")).toBe(true);
+    expect(isRemoteDamage("the remote snapshot is incomplete (no lists)")).toBe(true);
+    expect(isRemoteDamage("The remote file is not a Vertea backup.")).toBe(true);
+  });
+
+  it("never offers to overwrite for a transport or auth problem", () => {
+    const transient = [
+      "unauthorized",
+      "forbidden",
+      "not found",
+      "timed out",
+      "connection refused",
+      "dns error",
+      null,
+      undefined,
+      ""
+    ];
+    for (const message of transient) expect(isRemoteDamage(message)).toBe(false);
+  });
+});
+
+describe("nextcloud URL destinations", () => {
+  it("writes into the files root when only the instance is given", () => {
+    expect(normalizeProviderUrl("nextcloud", "https://box.etwan.com/cloud", "me")).toBe(
+      "https://box.etwan.com/cloud/remote.php/dav/files/me"
+    );
+  });
+
+  it("honours a folder named in the address", () => {
+    // The bug the user hit: naming a folder must actually place the file there.
+    expect(normalizeProviderUrl("nextcloud", "https://box.etwan.com/cloud/Vertea", "me")).toBe(
+      "https://box.etwan.com/cloud/remote.php/dav/files/me/Vertea"
+    );
+  });
+
+  it("keeps an explicitly given files path", () => {
+    expect(
+      normalizeProviderUrl("nextcloud", "https://box.etwan.com/cloud/remote.php/dav/files/me/Vertea", "me")
+    ).toBe("https://box.etwan.com/cloud/remote.php/dav/files/me/Vertea");
   });
 });

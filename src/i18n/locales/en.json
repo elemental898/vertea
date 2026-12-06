@@ -306,7 +306,7 @@
     "username": "Username",
     "password": "Password or app password",
     "token": "Access token",
-    "folderHint": "The folder {folder} must already exist. Vertea stores one file there.",
+    "folderHint": "Vertea writes one file, vertea-sync.json, directly into the folder in the address above. That folder must already exist — it does not create one.",
     "dropboxTokenHint": "Generate a token with files.content.write and files.content.read scopes.",
     "test": "Test connection",
     "testOk": "Connected to {server}.",
@@ -335,7 +335,11 @@
     "errorTaskShape": "A task in the remote backup is damaged.",
     "backupSaved": "A backup of the previous data was saved before syncing.",
     "pullReplaced": "Remote data was newer, so this device was updated.",
-    "pushSent": "This device’s data was uploaded."
+    "pushSent": "This device’s data was uploaded.",
+    "remoteDamaged": "The file on the server is damaged or is not a Vertea backup. Nothing was imported.",
+    "replaceRemote": "Overwrite it with this device's data",
+    "replaceRemoteHint": "The damaged file is replaced. A backup of this device's data is not needed because it stays as it is.",
+    "nextcloudHint": "The address is your Nextcloud instance (e.g. https://box.example.com/cloud); Vertea writes into your files root. Put a folder in the address to use it instead, e.g. https://box.example.com/cloud/Vertea."
   },
   "timer": {
     "finishedTitle": "Timer finished",

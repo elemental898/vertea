@@ -137,7 +137,7 @@ async function disconnect(): Promise<void> {
           <input v-model="password" type="password" class="mt-1 w-full rounded border border-border bg-transparent px-2 py-1 dark:border-border-dark" autocomplete="new-password" />
         </label>
         <p class="m-0 py-1 text-xs text-gray-500">
-          {{ provider === "dropbox" ? $t("sync.dropboxTokenHint") : $t("sync.folderHint", { folder: "Vertea" }) }}
+          {{ provider === "dropbox" ? $t("sync.dropboxTokenHint") : provider === "nextcloud" ? $t("sync.nextcloudHint") : $t("sync.folderHint") }}
         </p>
         <p v-if="testError" class="m-0 py-1 text-xs text-red-600">{{ testError }}</p>
       </template>

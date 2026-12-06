@@ -726,6 +726,38 @@ mod tests {
     }
 
     #[test]
+    #[ignore]
+    fn live_repair_replaces_a_damaged_remote_with_local_data() {
+        let Ok(url) = std::env::var("VERTEA_DAV_URL") else {
+            panic!("set VERTEA_DAV_URL to a writable WebDAV folder");
+        };
+        let config = SyncConfig {
+            provider: "webdav".into(),
+            url,
+            username: std::env::var("VERTEA_DAV_USER").unwrap_or_default(),
+            password: std::env::var("VERTEA_DAV_PASS").unwrap_or_default(),
+        };
+        let db = Db::open_in_memory().unwrap();
+        db.save_list("20261205", &[task("rescued", "20261205")]).unwrap();
+        let backups = tempfile::tempdir().unwrap();
+
+        // The server holds something that is not a snapshot; the pull must refuse.
+        match pull(&db, &config, 1_000, "device-a", backups.path()) {
+            Err(error) => assert!(error.contains("incomplete") || error.contains("JSON"), "unexpected: {error}"),
+            Ok(_) => panic!("a damaged file must not be accepted"),
+        }
+        assert_eq!(db.load_list("20261205").unwrap()[0].text, "rescued");
+
+        // Repair = an explicit push, which the UI offers only for this error.
+        push(&db, &config, 2_000, "device-a").unwrap();
+        let remote = fetch(&config, &agent()).unwrap().expect("repair writes a snapshot");
+        assert_eq!(remote.body["todoLists"]["20261205"][0]["text"], json!("rescued"));
+        // And the next pull is clean rather than failing forever.
+        let next = pull(&db, &config, 3_000, "device-a", backups.path()).unwrap();
+        assert!(next.snapshot.is_none() && next.pushed);
+    }
+
+    #[test]
     fn closing_never_overwrites_a_snapshot_another_device_wrote() {
         let server = DavServer::spawn();
         let config = server.config("secret");

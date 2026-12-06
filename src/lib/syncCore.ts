@@ -106,9 +106,57 @@ export function normalizeProviderUrl(provider: SyncConfig["provider"], input: st
   if (provider === "dropbox") return trimmed;
   if (provider === "nextcloud") {
     if (trimmed.includes("/remote.php/dav")) return trimmed;
+    // A Nextcloud address is `<instance>/remote.php/dav/files/<user>`. Anything
+    // past the instance root is a folder inside the user's files, so it must
+    // come *after* the files root — otherwise the path points at nothing and
+    // the file silently lands somewhere unintended.
+    const parsed = splitNextcloudAddress(trimmed);
+    if (parsed) {
+      const user = encodeURIComponent(username.trim());
+      const folder = parsed.folder ? `/${parsed.folder}` : "";
+      return `${parsed.root}/remote.php/dav/files/${user}${folder}`;
+    }
     return `${trimmed}/remote.php/dav/files/${encodeURIComponent(username.trim())}`;
   }
   return trimmed;
+}
+
+/**
+ * Whether a sync failure means the remote file itself is unusable (as opposed
+ * to unreachable, unauthorised, or a full disk). Only that case offers the
+ * overwrite repair, so a network blip never invites the user to destroy a file.
+ */
+export function isRemoteDamage(message: string | null | undefined): boolean {
+  if (!message) return false;
+  return /not valid JSON|incomplete|not a Vertea backup|damaged/i.test(message);
+}
+
+/**
+ * Split a Nextcloud instance address into its origin+install root and an
+ * optional folder inside the user's files.
+ *
+ * `<origin>/cloud`                → root `<origin>/cloud`, no folder
+ * `<origin>/cloud/Vertea`         → root `<origin>/cloud`, folder `Vertea`
+ * `<origin>/cloud/Vertea/Sub`     → folder `Vertea/Sub`
+ * `<origin>`                      → root `<origin>`
+ */
+function splitNextcloudAddress(value: string): { root: string; folder: string } | null {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  const segments = url.pathname.split("/").filter(Boolean);
+  // The instance may be installed in a subdirectory (`/cloud`); without a way
+  // to tell, treat the first segment as the install root only when it is a
+  // known Nextcloud one, otherwise keep the whole path as the root.
+  const knownRoots = new Set(["cloud", "nextcloud", "nc"]);
+  const rootIndex = segments.length && knownRoots.has(segments[0].toLowerCase()) ? 0 : -1;
+  const rootSegments = rootIndex === 0 ? segments.slice(0, 1) : [];
+  const folderSegments = segments.slice(rootSegments.length);
+  const root = `${url.origin}${rootSegments.length ? `/${rootSegments.join("/")}` : ""}`;
+  return { root, folder: folderSegments.map(encodeURIComponent).join("/") };
 }
 
 /** Providers the wizard offers, in the order it offers them. */

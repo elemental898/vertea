@@ -30,8 +30,12 @@ Open **Settings → Sync → Set up**, pick a provider, and fill in the fields.
 1. In Nextcloud, create an **app password**: *Settings → Security → Devices &
    sessions*. Your account password may fail with two-factor auth enabled.
 2. Server address: your instance root, e.g. `https://box.example.com/cloud`.
-   Vertea appends `/remote.php/dav/files/<username>` for you; pasting the full
-   WebDAV URL also works.
+   Vertea appends `/remote.php/dav/files/<username>` for you.
+
+   To keep the file in a folder rather than your files root, name the folder in
+   the address: `https://box.example.com/cloud/Vertea` writes into
+   `…/files/<username>/Vertea`. The folder must already exist (Vertea does not
+   create folders). Pasting the full WebDAV URL also works.
 3. Username and app password.
 4. **The target folder must exist** before the first sync. Vertea writes a file
    called `vertea-sync.json`; it does not create folders (some servers forbid
@@ -121,5 +125,13 @@ database is left untouched.
 | `the remote snapshot is not valid JSON` | The file was truncated or replaced by something else; delete it on the server and sync again |
 | `the remote snapshot is incomplete` | Same as above; the file is missing a required section |
 
-Deleting the remote file and pressing **Sync now** is safe: local data has no
-remote to compare against, so it is pushed up fresh.
+### Repairing a damaged remote
+
+A rejected file does not leave sync stuck. **Settings → Sync** shows why the file
+was refused and offers **Overwrite it with this device's data**, which uploads
+this device's data over the damaged file. The button appears only for that
+specific class of error — never for an unreachable server, bad credentials or a
+full disk — so a network blip cannot invite you to destroy somebody's snapshot.
+
+Deleting the remote file by hand and pressing **Sync now** is equally safe:
+local data has no remote to compare against, so it is pushed up fresh.

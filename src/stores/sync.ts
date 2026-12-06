@@ -1,6 +1,6 @@
 import { reactive } from "vue";
 import { db, isTauri, onDatabaseMutation } from "../lib/db";
-import { deviceId, mergeSnapshot, normalizeProviderUrl, validateSnapshot } from "../lib/syncCore";
+import { deviceId, isRemoteDamage, mergeSnapshot, normalizeProviderUrl, validateSnapshot } from "../lib/syncCore";
 import type { Config, SyncConfig, Task, TaskTimer } from "../types";
 
 /**
@@ -83,6 +83,32 @@ export async function saveCredentials(next: SyncConfig): Promise<void> {
   sync.lastError = null;
 }
 
+/**
+ * Replace a remote snapshot that failed validation.
+ *
+ * The corruption strategy is "detect, keep local, let the user decide". This is
+ * that decision: upload this device's known-good data over the damaged file.
+ * It is deliberately explicit — never automatic — because overwriting somebody
+ * else's data is not something a background sync may decide on its own.
+ */
+export async function repair(): Promise<boolean> {
+  if (!credentials || running) return false;
+  running = true;
+  sync.state = "syncing";
+  sync.lastError = null;
+  try {
+    await db.syncPush(credentials, stampNow(), deviceId());
+    markSynced("push");
+    return true;
+  } catch (error) {
+    sync.state = "error";
+    sync.lastError = syncErrorMessage(error);
+    return false;
+  } finally {
+    running = false;
+  }
+}
+
 export function currentCredentials(): SyncConfig | null {
   return credentials;
 }
@@ -141,6 +167,11 @@ export async function push(): Promise<boolean> {
  * `apply` is injected because importing means reloading every store in the app;
  * the caller owns that refresh while this module owns the decision.
  */
+/** True when the last failure was a remote file that failed validation. */
+export function remoteDamaged(): boolean {
+  return isRemoteDamage(sync.lastError);
+}
+
 export async function pull(apply?: (snapshot: Record<string, unknown>) => Promise<void> | void): Promise<"pulled" | "pushed" | "unchanged" | "failed"> {
   if (!credentials || running) return "unchanged";
   running = true;

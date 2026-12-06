@@ -984,3 +984,21 @@ test("a due reminder fires a notification and its sound", async ({ page }) => {
   expect(notes.some((line) => line.includes("announce me"))).toBe(true);
   expect(cues.some((src) => src.includes("soft-bell"))).toBe(true);
 });
+
+test("a task renders as one row, not row plus ghost edit field", async ({ page }) => {
+  const column = page.locator(`#list${DAY()}`);
+  await addTask(page, "single line of content");
+  await hoverOverlay(page, "single line of content");
+  // The edit input must exist only while editing; the 3.2.0 progress-bar
+  // change accidentally made it render under every non-timed task, doubling
+  // each row's content.
+  const row = column.locator("[data-dragrow]", { hasText: "single line of content" });
+  await expect(row.locator("input")).toHaveCount(0);
+  // The text lives in exactly one text-bearing span (the wrapping layout span
+  // also matches hasText, so count only leaf spans that carry the words).
+  const leaves = await row
+    .locator("span")
+    .filter({ hasText: "single line of content" })
+    .evaluateAll((nodes) => nodes.filter((node) => node.children.length === 0).length);
+  expect(leaves).toBe(1);
+});

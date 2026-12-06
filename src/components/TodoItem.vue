@@ -248,7 +248,7 @@ const barColor = computed(() => (props.task.priority > 0 ? PRIORITY_COLORS[props
         <div class="h-full rounded transition-[width] duration-1000 ease-linear" :class="finished ? 'animate-pulse' : ''" :style="{ width: `${Math.round(progress * 100)}%`, background: barColor }" />
       </div>
       <input
-        v-else
+        v-if="editing"
         ref="input"
         v-model="text"
         class="w-full border-none bg-transparent px-2 py-0.5 text-sm outline-none"
