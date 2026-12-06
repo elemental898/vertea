@@ -47,7 +47,11 @@
     "moveCompletedSubTaskToBottom": "Move completed sub-tasks to bottom",
     "fullscreenToDoModal": "To-do Details in full screen",
     "weekStartOnMonday": "The Week start on Monday",
-    "interfaceSounds": "Interface sounds"
+    "interfaceSounds": "Interface sounds",
+    "sync": "Sync",
+    "syncHint": "Keep every device on the same data. Credentials never leave your machine.",
+    "smartParsing": "Smart parsing (type \"Meditate for 15 minutes\")",
+    "sortByPriority": "Sort tasks by priority automatically"
   },
   "donate": {
     "contribute": "Contribute",
@@ -192,7 +196,19 @@
     "edit": "Edit",
     "save": "Save",
     "create": "Create",
-    "taskMenu": "Task menu"
+    "taskMenu": "Task menu",
+    "back": "Back",
+    "stop": "Stop",
+    "pause": "Pause",
+    "resume": "Resume",
+    "startTimer": "Start timer",
+    "duration": "Duration",
+    "minutesShort": "min",
+    "overdue": "Overdue",
+    "reminder": "Reminder",
+    "clearReminder": "Clear reminder",
+    "dueAt": "Due at {time}",
+    "overdueBy": "{span} overdue"
   },
   "todoDetails": {
     "taskTitle": "Task title",
@@ -233,7 +249,9 @@
     "noPendingTasksToday": "You have no scheduled tasks today.",
     "pendingTasksYesterday": "You have {0} pending tasks yesterday.",
     "pendingTasksToday": "You have {0} scheduled tasks today.",
-    "pendingTasksYesterdayAndToday": "You have {0} pending tasks yesterday and {1} scheduled tasks today."
+    "pendingTasksYesterdayAndToday": "You have {0} pending tasks yesterday and {1} scheduled tasks today.",
+    "reminderDue": "Task due now",
+    "reminderOverdue": "Overdue task"
   },
   "tags": {
     "priority": "Priority",
@@ -274,5 +292,54 @@
     "health": "Health",
     "fun": "Fun",
     "money": "Everything else"
+  },
+  "sync": {
+    "title": "Sync",
+    "intro": "Choose where Vertea stores your data. The same account on another device keeps both in step.",
+    "provider_nextcloud": "Nextcloud",
+    "provider_webdav": "WebDAV",
+    "provider_dropbox": "Dropbox",
+    "providerNextcloudHint": "Any Nextcloud server. Create an app password in Settings → Security.",
+    "providerWebdavHint": "Your own WebDAV folder, e.g. a NAS.",
+    "providerDropboxHint": "Connect with an access token from the Dropbox app console.",
+    "serverUrl": "Server address",
+    "username": "Username",
+    "password": "Password or app password",
+    "token": "Access token",
+    "folderHint": "The folder {folder} must already exist. Vertea stores one file there.",
+    "dropboxTokenHint": "Generate a token with files.content.write and files.content.read scopes.",
+    "test": "Test connection",
+    "testOk": "Connected to {server}.",
+    "finishHint": "Turning sync on uploads this device’s data or, if the account already has newer data, replaces it here. A backup is written first.",
+    "turnOn": "Turn on sync",
+    "status": "Status",
+    "notConnected": "Not connected",
+    "syncing": "Syncing…",
+    "never": "Never synced",
+    "connect": "Sync account",
+    "manage": "Manage",
+    "setUp": "Set up",
+    "onChange": "Sync after changes",
+    "onClose": "Sync when Vertea closes",
+    "every": "Sync every",
+    "minutes": "{count} min",
+    "syncNow": "Sync now",
+    "now": "Sync now",
+    "currentlyConnected": "Currently connected.",
+    "lastSynced": "Last synced",
+    "disconnect": "Disconnect",
+    "errorNotSnapshot": "The remote file is not a Vertea backup.",
+    "errorNoSettings": "The remote backup is missing its settings.",
+    "errorNoLists": "The remote backup is missing its lists.",
+    "errorListShape": "A list in the remote backup is damaged.",
+    "errorTaskShape": "A task in the remote backup is damaged.",
+    "backupSaved": "A backup of the previous data was saved before syncing.",
+    "pullReplaced": "Remote data was newer, so this device was updated.",
+    "pushSent": "This device’s data was uploaded."
+  },
+  "timer": {
+    "finishedTitle": "Timer finished",
+    "finished": "{duration} done",
+    "focusHint": "Everything else is dimmed until you pause or stop."
   }
 }

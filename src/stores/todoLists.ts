@@ -4,6 +4,7 @@ import { nextTaskId } from "../types";
 import { db } from "../lib/db";
 import { config } from "./config";
 import { reorderTasksList } from "../lib/tasks";
+import { sortByPriority } from "../lib/prioritySort";
 
 export const todoLists = reactive<Record<string, Task[]>>({});
 export const customLists = reactive<CustomList[]>([]);

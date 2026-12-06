@@ -7,7 +7,7 @@ use serde_json::{json, Map, Value};
 
 use crate::models::{Category, CustomList, LegacyCustomList, RepeatingEvent, SearchHit, SubTask, Task};
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 const CONFIG_KEY: &str = "config";
 
 pub struct Db {
@@ -113,7 +113,7 @@ impl Db {
         Self::ensure_list(&conn, list_id)?;
         let mut tasks = {
             let mut stmt = conn.prepare(
-                "SELECT id, text, checked, description, priority, category, time, alarm, repeating_event
+                "SELECT id, text, checked, description, priority, category, time, alarm, repeating_event, duration, timer
                  FROM tasks WHERE list_id = ?1 ORDER BY position, id",
             )?;
             let rows = stmt.query_map([list_id], |row| {
@@ -129,6 +129,8 @@ impl Db {
                     time: row.get(6)?,
                     alarm: row.get(7)?,
                     repeating_event: row.get(8)?,
+                    duration: row.get(9)?,
+                    timer: row.get::<_, Option<String>>(10)?.and_then(|raw| serde_json::from_str(&raw).ok()),
                 })
             })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
@@ -173,8 +175,8 @@ impl Db {
         tx.execute("DELETE FROM tasks WHERE list_id = ?1", [list_id])?;
         for (position, task) in tasks.iter().enumerate() {
             tx.execute(
-                "INSERT INTO tasks(list_id, position, text, checked, description, priority, category, time, alarm, repeating_event)
-                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                "INSERT INTO tasks(list_id, position, text, checked, description, priority, category, time, alarm, repeating_event, duration, timer)
+                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                 params![
                     list_id,
                     position as i64,
@@ -186,6 +188,8 @@ impl Db {
                     task.time,
                     task.alarm,
                     task.repeating_event,
+                    task.duration,
+                    task.timer.as_ref().map(|value| value.to_string()),
                 ],
             )?;
             let task_id = tx.last_insert_rowid();
@@ -270,7 +274,7 @@ impl Db {
         for task_id in task_ids {
             tx.execute(
                 "UPDATE tasks SET text = ?2, description = ?3, priority = ?4, category = ?5,
-                   time = ?6, alarm = ?7 WHERE id = ?1",
+                   time = ?6, alarm = ?7, duration = ?8 WHERE id = ?1",
                 params![
                     task_id,
                     template.text,
@@ -279,6 +283,7 @@ impl Db {
                     template.category,
                     template.time,
                     template.alarm,
+                    template.duration,
                 ],
             )?;
             let previous: Vec<(bool,)> = {
@@ -675,7 +680,9 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
                 category TEXT,
                 time TEXT,
                 alarm INTEGER NOT NULL DEFAULT 0,
-                repeating_event TEXT
+                repeating_event TEXT,
+                duration INTEGER,
+                timer TEXT
             );
             CREATE INDEX IF NOT EXISTS tasks_list ON tasks(list_id, position);
             CREATE TABLE IF NOT EXISTS subtasks (
@@ -709,6 +716,21 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
                  ALTER TABLE tasks DROP COLUMN tags;",
             )?;
         }
+        if version < 3 {
+            // v3 adds the timer columns; the CREATE TABLE above only covers a
+            // fresh database, so an existing file grows them here.
+            let has_duration: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('tasks') WHERE name = 'duration'",
+                [],
+                |row| row.get(0),
+            )?;
+            if has_duration == 0 {
+                conn.execute_batch(
+                    "ALTER TABLE tasks ADD COLUMN duration INTEGER;
+                     ALTER TABLE tasks ADD COLUMN timer TEXT;",
+                )?;
+            }
+        }
         conn.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
     }
     Ok(())
@@ -725,7 +747,7 @@ pub fn default_config() -> Value {
         "calendar": true,
         "firstTimeOpen": true,
         "language": "en",
-        "version": "3.1.0",
+        "version": env!("CARGO_PKG_VERSION"),
         "checkUpdates": true,
         "columns": 5,
         "customColumns": 5,
@@ -810,6 +832,17 @@ pub fn migrate_config(config: &mut Value) {
     fill(object, "lastDayOpened", json!(today_dash));
     fill(object, "experimentalSearch", json!(false));
     fill(object, "interfaceSounds", json!(true));
+    // 3.2.0: smart parsing and priority sorting are new behaviours, sync is
+    // opt-in so no network starts without a wizard.
+    fill(object, "smartParsing", json!(true));
+    fill(object, "sortByPriority", json!(false));
+    fill(object, "syncEnabled", json!(false));
+    fill(object, "syncEveryMinutes", json!(15));
+    fill(object, "syncOnChange", json!(true));
+    fill(object, "syncOnClose", json!(true));
+    // The stored version describes the build that wrote it, not a preference:
+    // overwrite it so an upgraded install never reports its old version.
+    object.insert("version".into(), json!(env!("CARGO_PKG_VERSION")));
 }
 
 #[cfg(test)]
@@ -958,6 +991,69 @@ mod tests {
         assert_eq!(categories.len(), 2);
         assert_eq!(categories[0].name, "Work");
         assert_eq!(categories[1].emoji, "");
+    }
+
+    #[test]
+    fn duration_and_timer_survive_save_reload_and_sync() {
+        let db = Db::open_in_memory().unwrap();
+        let list = "20261205";
+        let mut task = sample_task("focused", list);
+        task.duration = Some(25);
+        task.timer = Some(json!({ "startedAt": 1_765_000_000_000_i64, "accumulated": 90_000, "running": true }));
+        db.save_list(list, &[task.clone()]).unwrap();
+
+        let loaded = &db.load_list(list).unwrap()[0];
+        assert_eq!(loaded.duration, Some(25));
+        assert_eq!(loaded.timer.as_ref().unwrap()["running"], json!(true));
+        assert_eq!(loaded.timer.as_ref().unwrap()["accumulated"], json!(90_000));
+
+        // A whole-snapshot sync must carry the timer state to another device.
+        let snapshot = db.export_backup().unwrap();
+        let restored = Db::open_in_memory().unwrap();
+        restored.import_backup(&snapshot).unwrap();
+        let synced = &restored.load_list(list).unwrap()[0];
+        assert_eq!(synced.duration, Some(25));
+        assert_eq!(synced.timer.as_ref().unwrap()["startedAt"], json!(1_765_000_000_000_i64));
+
+        // A task without a timer keeps the columns empty rather than inventing one.
+        let plain = sample_task("plain", list);
+        db.save_list(list, &[plain]).unwrap();
+        let plain = &db.load_list(list).unwrap()[0];
+        assert_eq!(plain.duration, None);
+        assert!(plain.timer.is_none());
+    }
+
+    #[test]
+    fn a_v2_database_gains_the_timer_columns_on_open() {
+        let path = tempfile::tempdir().unwrap().into_path().join("v2.db");
+        {
+            // A v2 file: the tasks table predates duration/timer.
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 INSERT INTO meta VALUES ('schema', '2');
+                 CREATE TABLE tasks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    list_id TEXT NOT NULL,
+                    position INTEGER NOT NULL,
+                    text TEXT NOT NULL,
+                    checked INTEGER NOT NULL DEFAULT 0,
+                    description TEXT NOT NULL DEFAULT '',
+                    priority INTEGER NOT NULL DEFAULT 0,
+                    category TEXT,
+                    time TEXT,
+                    alarm INTEGER NOT NULL DEFAULT 0,
+                    repeating_event TEXT
+                 );
+                 INSERT INTO tasks(list_id, position, id, text, checked) VALUES ('20261205', 0, 1, 'old', 0);",
+            )
+            .unwrap();
+        }
+        let db = Db::open(&path).unwrap();
+        let loaded = &db.load_list("20261205").unwrap()[0];
+        assert_eq!(loaded.text, "old");
+        assert_eq!(loaded.duration, None);
+        assert!(loaded.timer.is_none());
     }
 
     #[test]

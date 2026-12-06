@@ -36,6 +36,12 @@ pub struct Task {
     pub alarm: bool,
     #[serde(default)]
     pub repeating_event: Option<String>,
+    /// Planned length in minutes; None means no timer.
+    #[serde(default)]
+    pub duration: Option<i64>,
+    /// Running-timer bookkeeping as opaque JSON so the frontend owns its shape.
+    #[serde(default)]
+    pub timer: Option<serde_json::Value>,
 }
 
 impl Default for Task {
@@ -52,6 +58,8 @@ impl Default for Task {
             time: None,
             alarm: false,
             repeating_event: None,
+            duration: None,
+            timer: None,
         }
     }
 }

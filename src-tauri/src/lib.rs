@@ -1,6 +1,7 @@
 mod commands;
 mod db;
 mod models;
+mod sync;
 
 use db::Db;
 use tauri::{
@@ -28,6 +29,29 @@ pub fn import_backup_to_default_db(path: &str) -> Result<(), String> {
     let data: serde_json::Value = serde_json::from_str(&body).map_err(|error| error.to_string())?;
     database.import_backup(&data).map_err(|error| error.to_string())?;
     Ok(())
+}
+
+/// Final push before the process exits (window close with background off, or
+/// tray quit). Best effort: a network failure must never block quitting.
+fn sync_on_exit(app: &tauri::AppHandle) {
+    let dir = match app.path().app_data_dir() {
+        Ok(dir) => dir,
+        Err(_) => return,
+    };
+    let Ok(Some(config)) = sync::load_config(&sync::credentials_path(&dir)) else {
+        return;
+    };
+    let db = app.state::<Db>();
+    // Respect the user's trigger choice: a final push is a setting, not a law.
+    let enabled = db
+        .get_config()
+        .ok()
+        .and_then(|config| config.get("syncEnabled").and_then(|value| value.as_bool()).zip(config.get("syncOnClose").and_then(|value| value.as_bool())))
+        .is_some_and(|(enabled, on_close)| enabled && on_close);
+    if !enabled {
+        return;
+    }
+    let _ = sync::push(db.inner(), &config, chrono::Utc::now().timestamp_millis(), "closing");
 }
 
 pub fn run() {
@@ -58,7 +82,10 @@ pub fn run() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "open" => show_main_window(app),
-                    "quit" => app.exit(0),
+                    "quit" => {
+                        sync_on_exit(app);
+                        app.exit(0);
+                    }
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
@@ -80,7 +107,9 @@ pub fn run() {
                 if database.run_in_background() {
                     api.prevent_close();
                     let _ = window.hide();
+
                 } else {
+                    sync_on_exit(window.app_handle());
                     window.app_handle().exit(0);
                 }
             }
@@ -107,6 +136,13 @@ pub fn run() {
             commands::import_backup,
             commands::clear_all_data,
             commands::get_app_version,
+            commands::sync_save_config,
+            commands::sync_load_config,
+            commands::sync_test,
+            commands::sync_pull,
+            commands::sync_apply,
+            commands::sync_push,
+            commands::sync_forget,
             commands::set_tray_icon,
             commands::set_tray_menu,
         ])

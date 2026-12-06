@@ -1,0 +1,119 @@
+import type { Config, SyncConfig } from "../types";
+
+/**
+ * Pure sync logic: everything here is testable without a network or a database.
+ *
+ * The transport lives in Rust (`src-tauri/src/sync.rs`); this module decides
+ * what a snapshot means — which side wins, whether a payload is safe to import,
+ * and how a provider's credentials turn into a folder URL.
+ */
+
+/** Required top-level sections of a sync snapshot, in import order. */
+export const SNAPSHOT_SECTIONS = ["config", "customTodoListIds", "categories", "todoLists", "repeating_events", "repeating_events_by_date"] as const;
+
+/** Settings a device must never receive from another device. */
+const DEVICE_LOCAL_SETTINGS: (keyof Config)[] = ["lastDayOpened", "firstTimeOpen", "version"];
+
+export interface ValidationResult {
+  ok: boolean;
+  /** Key of the i18n string explaining the failure, when `ok` is false. */
+  reason?: string;
+}
+
+/**
+ * Is this payload a Vertea snapshot we may import?
+ *
+ * A truncated upload, a stray Dropbox file or a half-written JSON blob must all
+ * fail here rather than in the database layer: importing replaces everything.
+ */
+export function validateSnapshot(snapshot: unknown): ValidationResult {
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) {
+    return { ok: false, reason: "sync.errorNotSnapshot" };
+  }
+  const data = snapshot as Record<string, unknown>;
+  if (!SNAPSHOT_SECTIONS.includes("config") || data.config === undefined || data.config === null) {
+    return { ok: false, reason: "sync.errorNoSettings" };
+  }
+  if (!data.todoLists || typeof data.todoLists !== "object" || Array.isArray(data.todoLists)) {
+    return { ok: false, reason: "sync.errorNoLists" };
+  }
+  for (const [listId, tasks] of Object.entries(data.todoLists as Record<string, unknown>)) {
+    if (!Array.isArray(tasks)) return { ok: false, reason: "sync.errorListShape" };
+    for (const task of tasks) {
+      if (!task || typeof task !== "object" || typeof (task as { text?: unknown }).text !== "string") {
+        return { ok: false, reason: "sync.errorTaskShape" };
+      }
+      void listId;
+    }
+  }
+  return { ok: true };
+}
+
+/**
+ * Merge a remote snapshot into the local one.
+ *
+ * Whole-snapshot last-writer-wins: the format has no per-item clocks, and
+ * inventing one would be a much bigger, riskier feature than 3.2.0 needs.
+ * Device-local settings stay put so two machines do not fight over "last day
+ * opened" or the first-run wizard.
+ */
+export function mergeSnapshot(local: Record<string, unknown>, remote: Record<string, unknown>, localSettings: Config): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...remote };
+  const config: Record<string, unknown> = { ...(parseConfig(remote.config) ?? {}) };
+  for (const key of DEVICE_LOCAL_SETTINGS) config[key] = localSettings[key];
+  merged.config = JSON.stringify(config);
+  merged.vertea = { ...metaOf(local), ...metaOf(remote) };
+  return merged;
+}
+
+function metaOf(snapshot: Record<string, unknown>): Record<string, unknown> {
+  const meta = snapshot.vertea;
+  return meta && typeof meta === "object" && !Array.isArray(meta) ? (meta as Record<string, unknown>) : {};
+}
+
+export function parseConfig(raw: unknown): Config | null {
+  if (typeof raw === "string") {
+    try {
+      return JSON.parse(raw) as Config;
+    } catch {
+      return null;
+    }
+  }
+  if (raw && typeof raw === "object") return raw as Config;
+  return null;
+}
+
+/** Stable per-install id, created once and kept in localStorage. */
+export function deviceId(): string {
+  const key = "vertea.deviceId";
+  const existing = typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
+  if (existing) return existing;
+  const created = `dev-${Math.random().toString(36).slice(2, 10)}-${Date.now().toString(36)}`;
+  if (typeof localStorage !== "undefined") localStorage.setItem(key, created);
+  return created;
+}
+
+/**
+ * Turn wizard input into the folder URL the transports expect.
+ *
+ * Nextcloud's WebDAV root is `https://host/remote.php/dav/files/<user>/`; a user
+ * pasting the instance URL, the folder URL, or the full WebDAV URL should all end
+ * at the same place.
+ */
+export function normalizeProviderUrl(provider: SyncConfig["provider"], input: string, username: string): string {
+  const trimmed = input.trim().replace(/\/+$/, "");
+  if (!trimmed) return trimmed;
+  if (provider === "dropbox") return trimmed;
+  if (provider === "nextcloud") {
+    if (trimmed.includes("/remote.php/dav")) return trimmed;
+    return `${trimmed}/remote.php/dav/files/${encodeURIComponent(username.trim())}`;
+  }
+  return trimmed;
+}
+
+/** Providers the wizard offers, in the order it offers them. */
+export const SYNC_PROVIDERS: { id: SyncConfig["provider"]; label: string; hint: string; needsUsername: boolean }[] = [
+  { id: "nextcloud", label: "Nextcloud", hint: "sync.providerNextcloudHint", needsUsername: true },
+  { id: "webdav", label: "WebDAV", hint: "sync.providerWebdavHint", needsUsername: true },
+  { id: "dropbox", label: "Dropbox", hint: "sync.providerDropboxHint", needsUsername: false }
+];

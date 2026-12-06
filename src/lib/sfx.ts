@@ -23,7 +23,7 @@
  * No audio files: the reverb impulse is generated at runtime, so the bundle
  * stays at zero bytes for this feature.
  */
-export type Cue = "complete" | "uncomplete" | "delete" | "reorder" | "add";
+export type Cue = "complete" | "uncomplete" | "delete" | "reorder" | "add" | "timerStart" | "timerPause" | "timerStop" | "timerDone" | "overdue";
 
 export interface Note {
   /** Fundamental in Hz. Kept in the 140-900 range: above that reads as toy. */
@@ -74,7 +74,40 @@ export const CUES: Record<Cue, Note[]> = {
   reorder: [{ freq: 220, at: 0, dur: 0.5, gain: 0.1213, partials: 2, pan: 0 }],
   // A single soft note a fourth below complete's tonic: creation is immediate,
   // so it needs no motion, but it stays a mallet rather than a beep.
-  add: [{ freq: 349.23, at: 0, dur: 0.7, gain: 0.1714, partials: 2, pan: 0 }]
+  add: [{ freq: 349.23, at: 0, dur: 0.7, gain: 0.1714, partials: 2, pan: 0 }],
+  // Timer start: two notes falling a fourth, long tails. Two distinct notes in
+  // the mid register say "beginning something" and cannot be mistaken for the
+  // single add note or complete's rising fifth.
+  timerStart: [
+    { freq: 466.16, at: 0, dur: 1.1, gain: 0.2, partials: 2, pan: -0.12 },
+    { freq: 349.23, at: 0.16, dur: 0.9, gain: 0.16, partials: 2, pan: 0.12 }
+  ],
+  // Timer pause: one short note a whole tone below the start note. Reading as
+  // "slightly less" is what makes the pair legible without thinking.
+  timerPause: [{ freq: 415.3, at: 0, dur: 0.35, gain: 0.15, partials: 2, pan: 0 }],
+  // Timer stop: three low notes falling stepwise and slow. Stop abandons the
+  // session, so it closes downward and keeps the dark register of delete
+  // without sharing its shape.
+  timerStop: [
+    { freq: 220, at: 0, dur: 0.75, gain: 0.16, partials: 2, pan: -0.1 },
+    { freq: 174.61, at: 0.15, dur: 0.8, gain: 0.14, partials: 2, pan: 0.1 },
+    { freq: 164.81, at: 0.32, dur: 0.9, gain: 0.13, partials: 3, pan: 0 }
+  ],
+  // Timer done: two notes falling from the high mid register, short then long.
+  // A session closing rather than a task completing, so it never borrows
+  // complete's rising fifth.
+  timerDone: [
+    { freq: 523.25, at: 0, dur: 0.45, gain: 0.19, partials: 2, pan: -0.1 },
+    { freq: 392, at: 0.13, dur: 0.95, gain: 0.2, partials: 3, pan: 0.1 }
+  ],
+  // Overdue: three short pulses, a minor second apart and never resolving.
+  // Persistent unease without urgency theater; it must survive repeating every
+  // few minutes without becoming grating.
+  overdue: [
+    { freq: 293.66, at: 0, dur: 0.35, gain: 0.14, partials: 2, pan: -0.12 },
+    { freq: 311.13, at: 0.4, dur: 0.3, gain: 0.13, partials: 2, pan: 0.12 },
+    { freq: 293.66, at: 0.75, dur: 0.3, gain: 0.13, partials: 3, pan: 0 }
+  ]
 };
 
 let context: AudioContext | null = null;

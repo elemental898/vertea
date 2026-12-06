@@ -1,4 +1,4 @@
-import type { Category, Config, CustomList, RepeatingEvent, SearchHit, Task } from "../types";
+import type { Category, Config, CustomList, RepeatingEvent, SearchHit, SyncConfig, Task } from "../types";
 import { todayId } from "./date";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
@@ -29,7 +29,7 @@ function defaultConfig(): Config {
     calendar: true,
     firstTimeOpen: true,
     language: "en",
-    version: "3.1.0",
+    version: "3.2.0",
     checkUpdates: true,
     columns: 5,
     customColumns: 5,
@@ -56,7 +56,13 @@ function defaultConfig(): Config {
     lastDayOpened: today,
     reportErrors: false,
     experimentalSearch: false,
-    interfaceSounds: true
+    interfaceSounds: true,
+    smartParsing: true,
+    sortByPriority: false,
+    syncEnabled: false,
+    syncEveryMinutes: 15,
+    syncOnChange: true,
+    syncOnClose: true
   };
 }
 
@@ -202,7 +208,7 @@ const browser = {
         this.write({ config: null, lists: {}, customLists: [], categories: [], repeatingEvents: {}, eventDates: {} });
         return undefined as T;
       case "get_app_version":
-        return "3.1.0" as T;
+        return "3.2.0" as T;
       case "search_tasks": {
         const needle = String(args.query ?? "").trim().toLowerCase();
         if (needle.length === 0) {
@@ -270,9 +276,40 @@ function buildBackup(state: BrowserState) {
   };
 }
 
+/**
+ * Commands that only read. Everything else writes and therefore marks the
+ * database dirty for sync; keeping the allow-list here means new write commands
+ * are tracked without remembering to hook them up.
+ */
+const READ_COMMANDS = new Set([
+  "get_config",
+  "load_list",
+  "get_custom_lists",
+  "get_categories",
+  "load_repeating_events",
+  "load_event_dates",
+  "get_app_version",
+  "search_tasks",
+  "sync_load_config",
+  "sync_test",
+  "sync_pull",
+  "sync_push",
+  "sync_forget",
+  "sync_apply"
+]);
+
+const mutationListeners = new Set<() => void>();
+
+/** Subscribe to successful local writes. Returns an unsubscribe function. */
+export function onDatabaseMutation(listener: () => void): () => void {
+  mutationListeners.add(listener);
+  return () => mutationListeners.delete(listener);
+}
+
 async function call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
-  if (isTauri()) return invoke<T>(command, args);
-  return browser.call<T>(command, args);
+  const result = isTauri() ? await invoke<T>(command, args) : await browser.call<T>(command, args);
+  if (!READ_COMMANDS.has(command)) mutationListeners.forEach((listener) => listener());
+  return result;
 }
 
 export const db = {
@@ -294,7 +331,22 @@ export const db = {
   saveEventDates: (date: string, ids: Record<string, boolean>) => call<void>("save_event_dates", { date, ids }),
   clearAllData: () => call<void>("clear_all_data"),
   appVersion: () => call<string>("get_app_version"),
-  searchTasks: (query: string, limit = 50) => call<SearchHit[]>("search_tasks", { query, limit })
+  searchTasks: (query: string, limit = 50) => call<SearchHit[]>("search_tasks", { query, limit }),
+
+  // ------------------------------------------------------------- sync
+  syncLoadConfig: () => (isTauri() ? invoke<SyncConfig | null>("sync_load_config") : Promise.resolve(null)),
+  syncSaveConfig: (config: SyncConfig) =>
+    isTauri() ? invoke<void>("sync_save_config", { config }) : Promise.resolve(),
+  syncTest: (config: SyncConfig) => (isTauri() ? invoke<string[]>("sync_test", { config }) : Promise.resolve(["browser"])),
+  syncPull: (config: SyncConfig, stamp: number, device: string) =>
+    isTauri()
+      ? invoke<{ snapshot: Record<string, unknown> | null; pushed: boolean }>("sync_pull", { config, stamp, device })
+      : Promise.resolve({ snapshot: null, pushed: false }),
+  syncApply: (snapshot: Record<string, unknown>) =>
+    isTauri() ? invoke<void>("sync_apply", { snapshot }) : Promise.resolve(),
+  syncPush: (config: SyncConfig, stamp: number, device: string) =>
+    isTauri() ? invoke<void>("sync_push", { config, stamp, device }) : Promise.resolve(),
+  syncForget: (config: SyncConfig) => (isTauri() ? invoke<void>("sync_forget", { config }) : Promise.resolve())
 };
 
 /** Export the database through the native save dialog (Tauri) or a download (web). */
@@ -335,6 +387,11 @@ export async function importBackup(): Promise<boolean> {
     input.oncancel = () => resolve(false);
     input.click();
   });
+}
+
+/** Full-dataset snapshot, the same shape Rust's `export_backup` writes. */
+export function browserSnapshot(): Record<string, unknown> {
+  return buildBackup(browser.read());
 }
 
 export const browserStorageKey = BROWSER_STORAGE_KEY;

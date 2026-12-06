@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
-import { PhCheckCircle, PhCircle } from "@phosphor-icons/vue";
+import { PhCheckCircle, PhCircle, PhPause, PhPlay, PhStop } from "@phosphor-icons/vue";
 import { PRIORITY_COLORS } from "../lib/priority";
 import type { Task } from "../types";
 import { activeTodo } from "../stores/ui";
@@ -9,6 +9,9 @@ import { moveTodoToEnd, reorderWithConfig } from "../stores/todoLists";
 import { beginTaskDrag, dragState, isPlaceholderTask } from "../lib/dragSort";
 import { refreshDayNotifications } from "../lib/notifications";
 import { formatTime } from "../lib/date";
+import { formatDuration } from "../lib/smartParse";
+import { clockOf, focus, isFinished, progressOf, startTimer, pauseTimer, resumeTimer, stopTimer, timerOf } from "../stores/timer";
+import { overdueOf } from "../lib/notifications";
 import { playCue } from "../lib/sfx";
 import { linkify } from "../lib/markdown";
 import { categoryById } from "../stores/categories";
@@ -127,13 +130,40 @@ function onPointerDown(event: PointerEvent) {
 
 
 const timeLabel = computed(() => formatTime(props.task.time, config.language));
+const badge = computed(() => formatDuration(props.task.duration));
+const timer = computed(() => timerOf(props.task));
+/** This row owns the running timer, so it shows the clock and controls. */
+const ownsTimer = computed(() => focus.taskId !== null && focus.taskId === props.task.id);
+/** Read `focus.tick` so the clock and progress re-render every second. */
+const clock = computed(() => (focus.tick, clockOf(props.task)));
+const progress = computed(() => (focus.tick, progressOf(props.task)));
+const finished = computed(() => (focus.tick, isFinished(props.task)));
+const overdue = computed(() => (focus.tick, overdueOf(props.listId, props.task)));
+
+async function toggleTimer(event: Event) {
+  event.stopPropagation();
+  if (ownsTimer.value) {
+    if (timer.value?.running) await pauseTimer();
+    else await resumeTimer();
+    return;
+  }
+  await startTimer(props.listId, props.task.id!);
+}
+
+async function haltTimer(event: Event) {
+  event.stopPropagation();
+  await stopTimer();
+}
+
+/** The bar colour is the task's priority; an unprioritised task uses accent. */
+const barColor = computed(() => (props.task.priority > 0 ? PRIORITY_COLORS[props.task.priority] : "var(--accent)"));
 </script>
 
 <template>
   <div
     ref="container"
     class="border-b border-border transition-colors hover:bg-black/[0.03] dark:border-border-dark dark:hover:bg-white/[0.04]"
-    :class="placeholder ? 'drag-placeholder' : ''"
+    :class="[placeholder ? 'drag-placeholder' : '', ownsTimer ? 'relative z-30 bg-white dark:bg-surface-dark' : '']"
     :data-dragrow="placeholder ? undefined : ''"
     :data-placeholder="placeholder ? '' : undefined"
     @pointerdown="onPointerDown"
@@ -144,7 +174,7 @@ const timeLabel = computed(() => formatTime(props.task.time, config.language));
       <div class="min-h-[26px] px-2 py-0.5" />
     </template>
     <template v-else>
-      <div v-if="!editing" class="flex min-h-[26px] items-start px-2 py-0.5 text-sm leading-5">
+      <div v-if="!editing" class="group/row flex min-h-[26px] items-start px-2 py-0.5 text-sm leading-5">
         <span class="flex min-w-0 flex-1 items-start gap-1">
           <PhCheckCircle
             v-if="category"
@@ -176,10 +206,46 @@ const timeLabel = computed(() => formatTime(props.task.time, config.language));
           class="pointer-events-none ml-1 shrink-0 rounded bg-black/5 px-1 text-[10px] leading-4 whitespace-nowrap opacity-70 dark:bg-white/10"
           :style="{ color: category.color }"
         >{{ [category.emoji, category.name].filter(Boolean).join(" ") }}</span>
-        <span v-if="timeLabel" class="ml-2 flex shrink-0 items-center gap-1 text-xs opacity-60">
+        <span v-if="timeLabel" class="ml-2 flex shrink-0 items-center gap-1 text-xs" :class="overdue ? 'text-red-600' : 'opacity-60'">
           {{ timeLabel }}
           <span v-if="config.notificationIndicator && task.alarm" class="inline-block h-1.5 w-1.5 rounded-full bg-red-500" />
         </span>
+        <span v-if="overdue" data-overdue class="ml-1 shrink-0 text-[10px] leading-4 text-red-600 whitespace-nowrap">
+          {{ $t("ui.overdueBy", { span: overdue.label }) }}
+        </span>
+        <!-- Duration badge becomes the play control on hover; once running it
+             is the clock, and the row below carries the progress bar. -->
+        <button
+          v-if="badge && !task.checked"
+          type="button"
+          data-timer-toggle
+          class="ml-2 flex shrink-0 items-center gap-1 rounded px-1 text-xs leading-4 hover:bg-black/5 dark:hover:bg-white/10"
+          :class="ownsTimer ? 'opacity-100' : 'opacity-60 group-hover/row:opacity-100'"
+          :title="ownsTimer ? (timer?.running ? $t('ui.pause') : $t('ui.resume')) : $t('ui.startTimer')"
+          @pointerdown.stop
+          @click="toggleTimer"
+        >
+          <PhPause v-if="ownsTimer && timer?.running" :size="12" weight="fill" />
+          <PhPlay v-else-if="ownsTimer" :size="12" weight="fill" />
+          <PhPlay v-else class="opacity-0 transition-opacity group-hover/row:opacity-100" :size="12" weight="fill" />
+          <span data-timer-clock>{{ ownsTimer ? clock : badge }}</span>
+        </button>
+        <button
+          v-if="ownsTimer"
+          type="button"
+          data-timer-stop
+          class="ml-1 shrink-0 rounded p-0.5 hover:bg-black/5 dark:hover:bg-white/10"
+          :title="$t('ui.stop')"
+          @pointerdown.stop
+          @click="haltTimer"
+        >
+          <PhStop :size="12" weight="fill" />
+        </button>
+      </div>
+      <!-- Running: one bar across the whole row width, in the task's priority
+           colour, filling toward the planned length. -->
+      <div v-if="ownsTimer && !placeholder" data-timer-progress class="mx-2 mb-1 h-0.5 overflow-hidden rounded bg-black/10 dark:bg-white/10">
+        <div class="h-full rounded transition-[width] duration-1000 ease-linear" :class="finished ? 'animate-pulse' : ''" :style="{ width: `${Math.round(progress * 100)}%`, background: barColor }" />
       </div>
       <input
         v-else

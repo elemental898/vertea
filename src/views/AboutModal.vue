@@ -4,7 +4,7 @@ import BaseModal from "../components/BaseModal.vue";
 import { modalOpen } from "../stores/ui";
 import { db } from "../lib/db";
 
-const version = ref("3.1.0");
+const version = ref("3.2.0");
 onMounted(async () => {
   version.value = await db.appVersion();
 });

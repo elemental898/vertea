@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 use tauri::{
     menu::{Menu, MenuItem},
-    AppHandle, State,
+    AppHandle, Manager, State,
 };
 
 use crate::db::Db;
@@ -126,6 +126,55 @@ pub fn clear_all_data(db: State<'_, Db>) -> CmdResult<()> {
 #[tauri::command]
 pub fn get_app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
+}
+
+// ------------------------------------------------------------------- sync
+
+use crate::sync::{self, SyncConfig};
+
+fn credentials(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(err)?;
+    Ok(sync::credentials_path(&dir))
+}
+
+#[tauri::command]
+pub fn sync_save_config(app: AppHandle, config: SyncConfig) -> CmdResult<()> {
+    sync::save_config(&credentials(&app)?, &config)
+}
+
+#[tauri::command]
+pub fn sync_load_config(app: AppHandle) -> CmdResult<Option<SyncConfig>> {
+    sync::load_config(&credentials(&app)?)
+}
+
+/// Probe the configured store: real requests, so the wizard can confirm the
+/// credentials work before committing to them.
+#[tauri::command]
+pub fn sync_test(config: SyncConfig) -> CmdResult<Vec<String>> {
+    sync::probe(&config)
+}
+
+#[tauri::command]
+pub fn sync_pull(app: AppHandle, db: State<'_, Db>, config: SyncConfig, stamp: i64, device: String) -> CmdResult<sync::PullResult> {
+    let backups = app.path().app_data_dir().map_err(err)?.join("backups");
+    sync::pull(&db, &config, stamp, &device, &backups)
+}
+
+/// Import a snapshot returned by `sync_pull` (a pull that found a newer remote).
+/// Rust owns the write so the browser and desktop paths share one implementation.
+#[tauri::command]
+pub fn sync_apply(db: State<'_, Db>, snapshot: Value) -> CmdResult<()> {
+    db.import_backup(&snapshot).map_err(err)
+}
+
+#[tauri::command]
+pub fn sync_push(db: State<'_, Db>, config: SyncConfig, stamp: i64, device: String) -> CmdResult<()> {
+    sync::push(&db, &config, stamp, &device)
+}
+
+#[tauri::command]
+pub fn sync_forget(config: SyncConfig) -> CmdResult<()> {
+    sync::forget(&config)
 }
 
 #[tauri::command]

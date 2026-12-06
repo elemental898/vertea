@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { reactive, ref } from "vue";
-import { PhBell, PhCloudArrowDown, PhCloudArrowUp, PhEye, PhFlask, PhGlobe, PhChartPie, PhPlay, PhShuffle, PhSliders, PhTag, PhXCircle } from "@phosphor-icons/vue";
+import { PhArrowsLeftRight, PhBell, PhCloudArrowDown, PhCloudArrowUp, PhEye, PhFlask, PhGlobe, PhChartPie, PhPlay, PhShuffle, PhSliders, PhTag, PhXCircle } from "@phosphor-icons/vue";
 import CategoriesTab from "./config/CategoriesTab.vue";
+import SyncTab from "./config/SyncTab.vue";
+import { pull, push, reconfigure, sync } from "../stores/sync";
 import BaseModal from "../components/BaseModal.vue";
 import ConfirmModal from "../components/ConfirmModal.vue";
 import type { Config } from "../types";
@@ -13,9 +15,10 @@ import { useI18n } from "vue-i18n";
 import { disable as disableAutostart, enable as enableAutostart } from "@tauri-apps/plugin-autostart";
 import { applyTrayIcon, syncTrayMenu } from "../lib/tray";
 
-type Tab = "general" | "categories" | "behavior" | "display" | "notifications" | "data" | "language" | "experimental";
+type Tab = "general" | "categories" | "behavior" | "display" | "notifications" | "data" | "sync" | "language" | "experimental";
 const tab = ref<Tab>("general");
 const clearOpen = ref(false);
+const syncWizardOpen = ref(false);
 const tabs: { id: Tab; label: string; icon: unknown }[] = [
   { id: "general", label: "settings.general", icon: PhSliders },
   { id: "categories", label: "categories.manage", icon: PhTag },
@@ -23,6 +26,7 @@ const tabs: { id: Tab; label: string; icon: unknown }[] = [
   { id: "display", label: "settings.display", icon: PhEye },
   { id: "notifications", label: "settings.notifications", icon: PhBell },
   { id: "data", label: "settings.data", icon: PhChartPie },
+  { id: "sync", label: "settings.sync", icon: PhArrowsLeftRight },
   { id: "language", label: "settings.language", icon: PhGlobe },
   { id: "experimental", label: "settings.experimental", icon: PhFlask }
 ];
@@ -51,7 +55,14 @@ const languages = reactive([
 
 function set<K extends keyof Config>(key: K, value: Config[K]) {
   updateConfig(key, value);
+  if (key === "syncEnabled" || key === "syncEveryMinutes" || key === "syncOnChange") reconfigure(config);
   if (key === "language") void syncTrayMenu(useI18n().t("ui.open"), useI18n().t("ui.quit"));
+}
+
+async function syncNow(): Promise<void> {
+  const result = await pull();
+  if (result === "unchanged" || result === "failed") await push();
+  else if (result === "pulled") window.location.reload();
 }
 
 async function toggleAutostart(value: boolean) {
@@ -223,6 +234,68 @@ function play() {
               @change="set('experimentalSearch', ($event.target as HTMLInputElement).checked)"
             />
           </label>
+          <label class="flex items-center justify-between py-2">
+            <span>{{ $t("settings.smartParsing") }}</span>
+            <input
+              type="checkbox"
+              class="h-4 w-4"
+              :checked="config.smartParsing"
+              @change="set('smartParsing', ($event.target as HTMLInputElement).checked)"
+            />
+          </label>
+          <label class="flex items-center justify-between py-2">
+            <span>{{ $t("settings.sortByPriority") }}</span>
+            <input
+              type="checkbox"
+              class="h-4 w-4"
+              :checked="config.sortByPriority"
+              @change="set('sortByPriority', ($event.target as HTMLInputElement).checked)"
+            />
+          </label>
+        </template>
+
+        <template v-else-if="tab === 'sync'">
+          <p class="m-0 py-2 text-xs text-gray-500">{{ $t("settings.syncHint") }}</p>
+          <div class="flex items-center justify-between py-3">
+            <span>{{ $t("sync.status") }}</span>
+            <span class="text-xs text-gray-500">
+              <template v-if="!sync.configured">{{ $t("sync.notConnected") }}</template>
+              <template v-else-if="sync.state === 'syncing'">{{ $t("sync.syncing") }}</template>
+              <template v-else-if="sync.lastSyncedAt">{{ new Date(sync.lastSyncedAt).toLocaleString() }}</template>
+              <template v-else>{{ $t("sync.never") }}</template>
+            </span>
+          </div>
+          <p v-if="sync.lastError" class="m-0 py-1 text-xs text-red-600">{{ sync.lastError }}</p>
+          <div class="flex items-center justify-between py-3">
+            <span>{{ $t("sync.connect") }}</span>
+            <button type="button" class="flex w-40 items-center justify-center gap-2 rounded border border-border px-2 py-1 dark:border-border-dark" @click="syncWizardOpen = true">
+              <PhArrowsLeftRight :size="16" /> {{ sync.configured ? $t("sync.manage") : $t("sync.setUp") }}
+            </button>
+          </div>
+          <template v-if="sync.configured">
+            <div class="my-2 h-px bg-border dark:bg-border-dark" />
+            <label class="flex items-center justify-between py-2">
+              <span>{{ $t("sync.onChange") }}</span>
+              <input type="checkbox" class="h-4 w-4" :checked="config.syncOnChange" @change="set('syncOnChange', ($event.target as HTMLInputElement).checked)" />
+            </label>
+            <label class="flex items-center justify-between py-2">
+              <span>{{ $t("sync.onClose") }}</span>
+              <input type="checkbox" class="h-4 w-4" :checked="config.syncOnClose" @change="set('syncOnClose', ($event.target as HTMLInputElement).checked)" />
+            </label>
+            <label class="flex items-center justify-between py-2">
+              <span>{{ $t("sync.every") }}</span>
+              <select class="rounded border border-border bg-transparent px-2 py-1 dark:border-border-dark" :value="config.syncEveryMinutes" @change="set('syncEveryMinutes', Number(($event.target as HTMLSelectElement).value))">
+                <option v-for="minutes in [1, 5, 15, 30, 60]" :key="minutes" :value="minutes">{{ $t("sync.minutes", { count: minutes }) }}</option>
+              </select>
+            </label>
+            <div class="flex items-center justify-between py-3">
+              <span>{{ $t("sync.syncNow") }}</span>
+              <button type="button" class="rounded border border-border px-3 py-1 text-sm dark:border-border-dark" :disabled="sync.state === 'syncing'" @click="syncNow">
+                {{ sync.state === "syncing" ? $t("sync.syncing") : $t("sync.now") }}
+              </button>
+            </div>
+          </template>
+          <SyncTab :open="syncWizardOpen" @update:open="syncWizardOpen = $event" />
         </template>
 
         <template v-else-if="tab === 'notifications'">

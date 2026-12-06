@@ -11,6 +11,7 @@ import { playCue } from "../lib/sfx";
 import TodoItem from "./TodoItem.vue";
 import ListHeader from "./ListHeader.vue";
 import { refreshDayNotifications } from "../lib/notifications";
+import { parseDuration } from "../lib/smartParse";
 
 const props = defineProps<{ id: string; custom?: boolean; index?: number }>();
 const emit = defineEmits<{ mounted: [id: string] }>();
@@ -37,11 +38,16 @@ onMounted(async () => {
 
 async function add() {
   if (!newText.value.trim()) return;
-  const task = newTask(props.id, newText.value.trim());
+  // Smart parsing splits a trailing duration off the title ("Meditate for 15
+  // minutes" → title "Meditate", 15-minute timer). A bare title is untouched.
+  const parsed = config.smartParsing ? parseDuration(newText.value.trim()) : { text: newText.value.trim(), duration: null };
+  const task = newTask(props.id, parsed.text);
+  task.duration = parsed.duration;
   addTodo(task);
   playCue("add", config.interfaceSounds);
   newText.value = "";
   await saveList(props.id);
+  if (config.sortByPriority) await reorderWithConfig(props.id);
   refreshDayNotifications(props.id);
 }
 

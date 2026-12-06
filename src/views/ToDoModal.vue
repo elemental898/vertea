@@ -12,6 +12,7 @@ import { PhBell, PhBellSlash, PhCalendarBlank, PhClipboard, PhCopy, PhDotsThreeV
 import BaseModal from "../components/BaseModal.vue";
 import ConfirmModal from "../components/ConfirmModal.vue";
 import TimePicker from "./toDoModal/TimePicker.vue";
+import TimerPicker from "./toDoModal/TimerPicker.vue";
 import CategoryPicker from "./toDoModal/CategoryPicker.vue";
 import RepeatingEventEditor from "./toDoModal/RepeatingEventEditor.vue";
 import DescriptionTextarea from "./toDoModal/DescriptionTextarea.vue";
@@ -35,7 +36,8 @@ import {
 import { applySeriesTemplate, deleteRepeatingEvent, generateInstances, rebuildDateCache, removeGeneratedInstances, repeatingEvents } from "../stores/repeating";
 import { dateToInputValue, formatTime, inputValueToId, isDayList } from "../lib/date";
 import { reorderTasksList } from "../lib/tasks";
-import { refreshDayNotifications } from "../lib/notifications";
+import { refreshDayNotifications, rescheduleReminders } from "../lib/notifications";
+import { formatDuration } from "../lib/smartParse";
 import { linkify } from "../lib/markdown";
 import { playCue } from "../lib/sfx";
 import { useI18n } from "vue-i18n";
@@ -245,6 +247,17 @@ function changeTime(time: string | null) {
 function changeAlarm() {
   if (!todo.value?.time) return;
   todo.value.alarm = !todo.value.alarm;
+  // Toggling the bell is a reminder set/clear; reschedule immediately so the
+  // alert for this task is armed (or dropped) without waiting for a save.
+  void updateTodo().then(() => rescheduleReminders());
+}
+
+/** Duration is edited with the same "123" shortcuts a task list uses. */
+const durationInput = ref("");
+function changeDuration(minutes: number | null) {
+  if (!todo.value) return;
+  todo.value.duration = minutes && minutes > 0 ? minutes : null;
+  durationInput.value = formatDuration(todo.value.duration);
   void updateTodo();
 }
 
@@ -331,6 +344,7 @@ async function removeAllRepeating() {
       <div class="flex min-w-0 flex-1 items-center gap-1">
         <span v-if="seriesMode" class="mr-1 truncate text-sm opacity-70">{{ $t("categories.series") }}</span>
         <TimePicker :time="todo.time" @time-selected="changeTime" />
+        <TimerPicker :duration="todo.duration" @change="changeDuration" />
         <button
           type="button"
           class="rounded p-2 hover:bg-black/5 disabled:opacity-40 dark:hover:bg-white/10"

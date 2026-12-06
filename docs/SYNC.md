@@ -1,0 +1,107 @@
+# Sync
+
+Vertea keeps every device on the same data by storing one snapshot file in a
+folder you control: Nextcloud, any generic WebDAV server, or Dropbox. Nothing
+leaves your machine except that file, and the credentials are stored outside the
+database so a snapshot never carries secrets.
+
+## What syncs
+
+Everything the app persists: tasks and subtasks, descriptions, priorities,
+categories, due times and reminders, durations and a timer in progress, custom
+lists and their order, recurring events and per-day occurrences, settings and
+the look of the app.
+
+Two things intentionally do **not** sync:
+
+- **Credentials.** They live in the app's data directory (`sync.json`), never
+  in the database, so a snapshot can be shared between installs safely.
+- **Device-local settings.** `lastDayOpened` (drives the "move old tasks"
+  start-of-day behaviour) and `firstTimeOpen` (the welcome modal) belong to the
+  machine you are sitting at. A snapshot from another device cannot reopen your
+  welcome screen or replay a day rollover.
+
+## Setting it up
+
+Open **Settings → Sync → Set up**, pick a provider, and fill in the fields.
+
+### Nextcloud
+
+1. In Nextcloud, create an **app password**: *Settings → Security → Devices &
+   sessions*. Your account password may fail with two-factor auth enabled.
+2. Server address: your instance root, e.g. `https://box.example.com/cloud`.
+   Vertea appends `/remote.php/dav/files/<username>` for you; pasting the full
+   WebDAV URL also works.
+3. Username and app password.
+4. **The target folder must exist** before the first sync. Vertea writes a file
+   called `vertea-sync.json`; it does not create folders (some servers forbid
+   `MKCOL` for app passwords).
+
+### Generic WebDAV
+
+Server address: the **folder** you want to sync into, e.g.
+`https://dav.example.com/vertea`. Username and password as your server expects.
+The folder must exist.
+
+### Dropbox
+
+1. Create an app in the [Dropbox app console](https://www.dropbox.com/developers/apps)
+   with `files.content.read` and `files.content.write` scopes.
+2. Generate an access token and paste it into **Access token**. No username is
+   needed.
+
+## How a sync decides what wins
+
+The remote file is a whole snapshot of the database, stamped with the time it
+was written and the device that wrote it. There is no per-task merging. The
+rules are short on purpose:
+
+| Local data | Remote data | Result |
+|---|---|---|
+| Empty | Any | Remote is imported (new device) |
+| Any | Empty | Local is pushed up (first device) |
+| Any | Any | The newer stamp wins; the winner is pushed back, so the loser converges on its next pull |
+
+"When" is the local clock at the moment of the write. Two devices writing within
+the same second can therefore flip-flop once; the next pull settles it on the
+latest write.
+
+## Triggers
+
+Configured in **Settings → Sync**:
+
+- **Sync after changes** — a local write schedules a push, debounced so a burst
+  of edits becomes one request (4 s after the last change).
+- **Sync every N minutes** — a pull on an interval (1, 5, 15, 30 or 60 minutes).
+- **Sync when Vertea closes** — a final push on quit or window close, skipped
+  when the app keeps running in the tray.
+
+**Sync now** performs a pull first, then pushes if nothing newer was found.
+
+## Backups and damaged files
+
+Importing a remote snapshot replaces local data, so before any import Vertea
+writes the current database to
+`<app data>/backups/vertea-pre-sync-YYYYMMDD-HHMMSS.json` and keeps the ten
+newest.
+
+A remote file that is not valid JSON, is missing its settings or its list map,
+or contains a task without text is **rejected**: nothing is imported and the
+error is shown in **Settings → Sync**. A half-uploaded or unrelated file can
+never overwrite a working database.
+
+`Disconnect` deletes the remote snapshot and forgets the credentials. The local
+database is left untouched.
+
+## Troubleshooting
+
+| Message | Meaning |
+|---|---|
+| `unauthorized` | Wrong username, password or token; for Nextcloud, use an app password |
+| `forbidden` | The account cannot write to that folder |
+| `not found` | The folder in the address does not exist |
+| `the remote snapshot is not valid JSON` | The file was truncated or replaced by something else; delete it on the server and sync again |
+| `the remote snapshot is incomplete` | Same as above; the file is missing a required section |
+
+Deleting the remote file and pressing **Sync now** is safe: local data has no
+remote to compare against, so it is pushed up fresh.

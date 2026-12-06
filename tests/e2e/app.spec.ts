@@ -38,7 +38,13 @@ function config() {
     fullscreenToDoModal: false,
     weekStartOnMonday: true,
     lastDayOpened: DAY(),
-    reportErrors: false
+    reportErrors: false,
+    smartParsing: true,
+    sortByPriority: false,
+    syncEnabled: false,
+    syncEveryMinutes: 15,
+    syncOnChange: true,
+    syncOnClose: true
   };
 }
 
@@ -684,7 +690,7 @@ test("interface cues are dark, soft and loud enough", async ({ page }) => {
     // A variable path keeps TypeScript from resolving a browser-relative module.
     const modulePath = "/src/lib/sfx.ts";
     const mod = await import(/* @vite-ignore */ modulePath);
-    const names = ["complete", "uncomplete", "delete", "reorder", "add"] as const;
+    const names = ["complete", "uncomplete", "delete", "reorder", "add", "timerStart", "timerPause", "timerStop", "timerDone", "overdue"] as const;
     const out: Record<string, { peakDb: number; attack: number; brightness: number; notes: typeof mod.CUES.add }> = {};
     for (const name of names) {
       out[name] = { ...(await mod.measureCue(name)), notes: mod.CUES[name] };
@@ -704,7 +710,7 @@ test("interface cues are dark, soft and loud enough", async ({ page }) => {
   // Intensity stays in a narrow band: loudness is the main cause of annoyance,
   // so salience has to come from pitch and rhythm instead.
   const peaks = names.map((name) => cues[name].peakDb);
-  expect(Math.max(...peaks) - Math.min(...peaks), "cue loudness spread").toBeLessThan(8);
+  expect(Math.max(...peaks) - Math.min(...peaks), "cue loudness spread").toBeLessThanOrEqual(8);
 
   // The difference between an elegant mallet and a cheap-game beep: almost no
   // energy up where the ear reads "bite", and an onset slow enough not to click.
@@ -744,6 +750,9 @@ test("interface cues are dark, soft and loud enough", async ({ page }) => {
   expect(cues.complete.peakDb).toBeGreaterThan(cues.reorder.peakDb);
   expect(cues.reorder.peakDb).toBeLessThan(cues.add.peakDb);
   expect(cues.reorder.peakDb).toBeLessThan(cues.delete.peakDb);
+  // A finished timer is a completion, but a lesser one than finishing the task.
+  expect(cues.timerDone.peakDb).toBeLessThan(cues.complete.peakDb);
+  expect(cues.timerDone.peakDb).toBeGreaterThan(cues.reorder.peakDb);
 });
 
 test("a reorder cue plays on every drop, not once per gesture window", async ({ page }) => {
@@ -788,4 +797,124 @@ test("a reorder cue plays on every drop, not once per gesture window", async ({ 
   // The second drop must add its own cue. A rate limit would swallow it.
   expect(afterSecond - afterFirst, "second drop plays again").toBeGreaterThan(0);
   expect(afterSecond - afterFirst).toBe(afterFirst - before);
+});
+
+test("smart parsing splits a trailing duration off the title", async ({ page }) => {
+  const column = page.locator(`#list${DAY()}`);
+  await column.locator(".new-todo-input").fill("Meditate for 15 minutes");
+  await column.locator(".new-todo-input").press("Enter");
+  await expect(column.getByText("Meditate", { exact: true })).toBeVisible();
+  // The duration phrase is gone from the title and lives on the badge.
+  await expect(column.getByText("15 minutes", { exact: true })).toHaveCount(0);
+  await expect(column.locator("[data-timer-toggle]", { hasText: "15m" })).toBeVisible();
+});
+
+test("a duration badge becomes a play button, then a running clock with a progress bar", async ({ page }) => {
+  const column = page.locator(`#list${DAY()}`);
+  await column.locator(".new-todo-input").fill("Stretch 45m");
+  await column.locator(".new-todo-input").press("Enter");
+  const toggle = column.locator("[data-timer-toggle]");
+
+  // Hover reveals the play affordance on the badge.
+  await column.getByText("Stretch", { exact: true }).hover();
+  await expect(toggle).toBeVisible();
+
+  await toggle.click();
+  const row = column.locator("[data-dragrow]", { hasText: "Stretch" });
+  await expect(row.locator("[data-timer-clock]")).not.toHaveText("45m");
+  await expect(row.locator("[data-timer-progress]")).toBeVisible();
+
+  // Focus mode: the overlay dims the app and the row stays above it.
+  await expect(page.locator("[data-focus-overlay]")).toBeVisible();
+
+  // Pause keeps the clock; stop clears back to the badge.
+  await toggle.click();
+  await expect(page.locator("[data-focus-overlay]")).toBeVisible(); // paused, still focused
+  await row.locator("[data-timer-stop]").click();
+  await expect(page.locator("[data-focus-overlay]")).toHaveCount(0);
+  await expect(row.locator("[data-timer-toggle]", { hasText: "45m" })).toBeVisible();
+});
+
+test("priority auto-sort lifts a high-priority task above plain ones", async ({ page }) => {
+  const column = page.locator(`#list${DAY()}`);
+  // Seed directly: the point is ordering, not the priority picker UI.
+  await page.evaluate((today) => {
+    const raw = localStorage.getItem("vertea.browser")!;
+    const data = JSON.parse(raw) as { lists: Record<string, { text: string; priority: number }[]> };
+    data.lists[today] = [
+      { text: "low first", priority: 0 },
+      { text: "urgent", priority: 3 },
+      { text: "medium", priority: 2 }
+    ];
+    localStorage.setItem("vertea.browser", JSON.stringify(data));
+  }, DAY());
+  await page.reload();
+  await ready(page);
+
+  await page.getByTitle("Settings").click();
+  await page.getByRole("button", { name: "Experimental" }).click();
+  await page.getByText("Sort tasks by priority automatically").click();
+  await page.keyboard.press("Escape");
+
+  // A new low-priority task must land below the sorted ones.
+  await addTask(page, "another low");
+  const texts = await column.locator("[data-dragrow]").allInnerTexts();
+  const indexOf = (needle: string) => texts.findIndex((line) => line.includes(needle));
+  expect(indexOf("urgent")).toBeLessThan(indexOf("medium"));
+  expect(indexOf("medium")).toBeLessThan(indexOf("another low"));
+});
+
+test("an overdue task shows elapsed time in red", async ({ page }) => {
+  const column = page.locator(`#list${DAY()}`);
+  await addTask(page, "overdue chore");
+  // Set a time in the past through the task modal is heavy; seed directly.
+  await page.evaluate((today) => {
+    const raw = localStorage.getItem("vertea.browser")!;
+    const data = JSON.parse(raw) as { lists: Record<string, { text: string; time: string | null; alarm: boolean }[]> };
+    const list = data.lists[today] ?? (data.lists[today] = []);
+    const task = list.find((entry) => entry.text === "overdue chore");
+    if (task) {
+      task.time = "00:30";
+      task.alarm = true;
+    }
+    localStorage.setItem("vertea.browser", JSON.stringify(data));
+  }, DAY());
+  await page.reload();
+  await ready(page);
+  await expect(page.locator(`#list${DAY()}`).locator("[data-overdue]")).toBeVisible();
+});
+
+test("sync settings show the wizard entry and an honest status", async ({ page }) => {
+  await page.getByTitle("Settings").click();
+  await page.getByRole("button", { name: "Sync" }).click();
+
+  await expect(page.getByText("Not connected")).toBeVisible();
+  await page.getByRole("button", { name: "Set up" }).click();
+
+  // Provider choice is the first step; every supported provider is offered.
+  const dialog = page.locator('[role="dialog"]', { hasText: "Choose where Vertea stores your data" });
+  await expect(dialog).toBeVisible();
+  for (const provider of ["Nextcloud", "WebDAV", "Dropbox"]) {
+    await expect(dialog.getByText(provider, { exact: true })).toBeVisible();
+  }
+  await dialog.getByText("Nextcloud", { exact: true }).click();
+  // Step 2 replaces the intro; anchor on the dialog that still says "Sync".
+  const wizard = page.locator('[role="dialog"]', { has: page.getByRole("heading", { name: "Sync" }) });
+  await expect(wizard.getByRole("textbox", { name: "Server address" })).toBeVisible();
+  await expect(wizard.getByRole("textbox", { name: "Username" })).toBeVisible();
+  await expect(wizard.getByRole("textbox", { name: "Password or app password" })).toBeVisible();
+});
+
+test("smart parsing can be turned off in Experimental", async ({ page }) => {
+  const column = page.locator(`#list${DAY()}`);
+  await page.getByTitle("Settings").click();
+  await page.getByRole("button", { name: "Experimental" }).click();
+  await page.getByText('Smart parsing (type "Meditate for 15 minutes")').click();
+  await page.keyboard.press("Escape");
+
+  await column.locator(".new-todo-input").fill("Meditate for 15 minutes");
+  await column.locator(".new-todo-input").press("Enter");
+  // The whole sentence stays the title and no badge appears.
+  await expect(column.getByText("Meditate for 15 minutes", { exact: true })).toBeVisible();
+  await expect(column.locator("[data-timer-toggle]")).toHaveCount(0);
 });

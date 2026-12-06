@@ -34,7 +34,9 @@ import {
 } from "./stores/todoLists";
 import { loadAllRepeatingEvents } from "./stores/repeating";
 import { addDays, msUntilTomorrow, todayId } from "./lib/date";
-import { refreshDayNotifications, pendingNotificationText, playNotificationSound } from "./lib/notifications";
+import { pendingNotificationText, playNotificationSound, refreshDayNotifications, rescheduleReminders } from "./lib/notifications";
+import { initSync, pull, sync } from "./stores/sync";
+import { focus, restoreTimer, runningTask } from "./stores/timer";
 import { applyTrayIcon, syncTrayMenu } from "./lib/tray";
 import { useI18n } from "vue-i18n";
 
@@ -93,6 +95,18 @@ onMounted(async () => {
   if (config.firstTimeOpen) modalOpen.welcome = true;
   await applyTrayIcon(!!config.darkTrayIcon);
   await syncTrayMenu(t("ui.open"), t("ui.quit"));
+  // Sync and reminders come up after the first paint: neither may delay the UI,
+  // and a slow network must not look like a hang.
+  void initSync(config).then(async () => {
+    if (sync.enabled && sync.configured) {
+      const outcome = await pull();
+      // A pull that replaced local data means every store is stale; a reload is
+      // the one refresh path that cannot miss a list or a setting.
+      if (outcome === "pulled") window.location.reload();
+    }
+  });
+  restoreTimer();
+  rescheduleReminders();
 });
 
 onUnmounted(() => {
@@ -111,6 +125,9 @@ async function onListMounted(id: string) {
 }
 
 async function afterInitialLoad() {
+  // Every day and custom list is loaded by now, so a timer left running before
+  // the reload can be re-attached to its task.
+  restoreTimer();
   if (config.moveOldTasks) await moveOldTasks();
   refreshDayNotifications(todayId());
   updateConfig("lastDayOpened", todayId());
@@ -322,6 +339,13 @@ async function newCustomList() {
       </main>
     </div>
 
+    <!-- Focus mode: everything but the running task goes quiet. The overlay sits
+         under the modal layer, so dialogs still read clearly. -->
+    <div
+      v-if="runningTask && focus.taskId !== null"
+      data-focus-overlay
+      class="pointer-events-none fixed inset-0 z-20 bg-white/45 backdrop-saturate-50 dark:bg-black/45"
+    />
     <ActiveTodo />
     <DragPreview />
     <ToastHost />

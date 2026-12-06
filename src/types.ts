@@ -17,6 +17,19 @@ export interface Task {
   time: string | null;
   alarm: boolean;
   repeatingEvent: string | null;
+  /** Planned length in minutes; null when the task has no timer. */
+  duration: number | null;
+  /** Running timer bookkeeping, persisted so a timer survives a reload. */
+  timer: TaskTimer | null;
+}
+
+export interface TaskTimer {
+  /** Epoch ms the current run started. */
+  startedAt: number;
+  /** Total ms accumulated in previous runs of this task. */
+  accumulated: number;
+  /** True while the timer is counting. */
+  running: boolean;
 }
 
 export interface Category {
@@ -42,6 +55,16 @@ export interface RepeatingEvent {
   ocurrencesType?: string;
   endDate?: string;
   data: Task;
+}
+
+export type SyncProvider = "nextcloud" | "webdav" | "dropbox";
+
+/** Provider credentials; stored in the app-data dir, never in the database. */
+export interface SyncConfig {
+  provider: SyncProvider;
+  url: string;
+  username: string;
+  password: string;
 }
 
 export interface CustomList {
@@ -84,6 +107,15 @@ export interface Config {
   reportErrors: boolean;
   experimentalSearch: boolean;
   interfaceSounds: boolean;
+  /** Smart task parsing: "Meditate for 15 minutes" → title + duration. */
+  smartParsing: boolean;
+  /** Automatic priority ordering of every list. */
+  sortByPriority: boolean;
+  /** Sync opt-in and trigger cadence; credentials live outside the database. */
+  syncEnabled: boolean;
+  syncEveryMinutes: number;
+  syncOnChange: boolean;
+  syncOnClose: boolean;
   [key: string]: unknown;
 }
 
@@ -134,6 +166,8 @@ export function newTask(listId: string, text = ""): Task {
     category: null,
     time: null,
     alarm: false,
-    repeatingEvent: null
+    repeatingEvent: null,
+    duration: null,
+    timer: null
   };
 }
