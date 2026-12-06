@@ -55,6 +55,10 @@ The folder must exist.
    with `files.content.read` and `files.content.write` scopes.
 2. Generate an access token and paste it into **Access token**. No username is
    needed.
+3. **Folder in Dropbox** is optional. Leave it empty to write
+   `/vertea-sync.json` at the account root, or name an existing folder to write
+   `/Vertea/vertea-sync.json` inside it. Like the other providers, Vertea never
+   creates the folder.
 
 ## How a sync decides what wins
 

@@ -124,9 +124,13 @@ async function disconnect(): Promise<void> {
 
       <!-- Step 2: credentials -->
       <template v-else-if="step === 'credentials'">
-        <label class="block py-2">
+        <label v-if="provider !== 'dropbox'" class="block py-2">
           {{ $t("sync.serverUrl") }}
           <input v-model="url" type="text" class="mt-1 w-full rounded border border-border bg-transparent px-2 py-1 dark:border-border-dark" :placeholder="provider === 'nextcloud' ? 'https://example.com/cloud' : 'https://dav.example.com/vertea'" />
+        </label>
+        <label v-if="provider === 'dropbox'" class="block py-2">
+          {{ $t("sync.dropboxFolder") }}
+          <input v-model="url" type="text" class="mt-1 w-full rounded border border-border bg-transparent px-2 py-1 dark:border-border-dark" :placeholder="'Vertea'" />
         </label>
         <label v-if="active.needsUsername" class="block py-2">
           {{ $t("sync.username") }}

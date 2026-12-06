@@ -26,6 +26,25 @@ use crate::db::Db;
 /// Snapshot file name inside the sync directory, identical for every provider.
 const SNAPSHOT: &str = "vertea-sync.json";
 
+/// Where the snapshot lives for this provider.
+///
+/// Nextcloud and WebDAV already have their folder baked into `url`. Dropbox has
+/// no URL, only a path, so a folder typed in the address field becomes the path:
+/// `Vertea` → `/Vertea/vertea-sync.json`. Without this the address field was
+/// silently ignored and every Dropbox user shared the account root.
+fn dropbox_path(config: &SyncConfig) -> String {
+    let folder = config.url.trim().trim_matches('/');
+    // A pasted file path is used as-is rather than nested another level down.
+    if folder.ends_with(".json") {
+        return format!("/{folder}");
+    }
+    if folder.is_empty() {
+        format!("/{SNAPSHOT}")
+    } else {
+        format!("/{folder}/{SNAPSHOT}")
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncConfig {
@@ -134,7 +153,7 @@ fn fetch(config: &SyncConfig, agent: &Agent) -> Result<Option<Pulled>, String> {
             match agent
                 .post(url)
                 .header("Authorization", format!("Bearer {}", config.password))
-                .header("Dropbox-API-Arg", json!({ "path": format!("/{SNAPSHOT}") }).to_string())
+                .header("Dropbox-API-Arg", json!({ "path": dropbox_path(config) }).to_string())
                 .send_empty()
             {
                 Ok(mut response) => {
@@ -163,7 +182,7 @@ fn store(config: &SyncConfig, agent: &Agent, body: &str) -> Result<(), String> {
         Transport::Dropbox => agent
             .post("https://content.dropboxapi.com/2/files/upload")
             .header("Authorization", format!("Bearer {}", config.password))
-            .header("Dropbox-API-Arg", json!({ "path": format!("/{SNAPSHOT}"), "mode": "overwrite", "mute": true }).to_string())
+            .header("Dropbox-API-Arg", json!({ "path": dropbox_path(config), "mode": "overwrite", "mute": true }).to_string())
             .send(body)
             .map_err(status)?
             .body_mut()
@@ -182,7 +201,7 @@ fn delete_remote(config: &SyncConfig, agent: &Agent) -> Result<(), String> {
         Transport::Dropbox => match agent
             .post("https://api.dropboxapi.com/2/files/delete_v2")
             .header("Authorization", format!("Bearer {}", config.password))
-            .send_json(json!({ "path": format!("/{SNAPSHOT}") }))
+            .send_json(json!({ "path": dropbox_path(config) }))
         {
             Ok(_) | Err(Error::StatusCode(409)) => Ok(()),
             Err(other) => Err(status(other)),
@@ -1016,6 +1035,21 @@ mod tests {
             Ok(_) => panic!("a foreign file must not be accepted"),
         }
         assert_eq!(db.load_list("20261205").unwrap()[0].text, "mine");
+    }
+
+    #[test]
+    fn dropbox_honours_a_folder_in_the_address() {
+        let mut config = dav("dropbox");
+        config.url.clear();
+        assert_eq!(dropbox_path(&config), "/vertea-sync.json", "empty means account root");
+        config.url = "Vertea".into();
+        assert_eq!(dropbox_path(&config), "/Vertea/vertea-sync.json");
+        config.url = "/Vertea/".into();
+        assert_eq!(dropbox_path(&config), "/Vertea/vertea-sync.json", "slashes are tolerated");
+        config.url = "Vertea/Team".into();
+        assert_eq!(dropbox_path(&config), "/Vertea/Team/vertea-sync.json");
+        config.url = "Vertea/custom.json".into();
+        assert_eq!(dropbox_path(&config), "/Vertea/custom.json", "a file path is not nested again");
     }
 
     #[test]
