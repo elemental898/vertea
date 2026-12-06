@@ -723,6 +723,13 @@ mod tests {
         let mut seeded = task("from A", "20261205");
         seeded.duration = Some(30);
         seeded.desc = "with notes".into();
+        seeded.priority = 3;
+        seeded.category = Some("h".into());
+        seeded.time = Some("08:15".into());
+        seeded.alarm = true;
+        seeded.sub_task_list = vec![
+            crate::models::SubTask { id: None, text: "live subtask".into(), checked: true },
+        ];
         // Order matters as much as content: tasks, custom lists, categories.
         device_a
             .save_list(
@@ -759,6 +766,28 @@ mod tests {
         assert_eq!(imported.text, "from A");
         assert_eq!(imported.duration, Some(30));
         assert_eq!(imported.desc, "with notes");
+        assert_eq!(imported.priority, 3);
+        assert_eq!(imported.category.as_deref(), Some("h"));
+        assert_eq!(imported.time.as_deref(), Some("08:15"));
+        assert!(imported.alarm);
+        assert_eq!(imported.sub_task_list.len(), 1);
+        assert_eq!(imported.sub_task_list[0].text, "live subtask");
+        assert!(imported.sub_task_list[0].checked);
+        // Settings travel with the data, theme included.
+        device_a
+            .save_config(&{
+                let mut config = device_a.get_config().unwrap();
+                config["darkTheme"] = json!(true);
+                config
+            })
+            .unwrap();
+        push(&device_a, &config, 2_500, "device-a", None).unwrap();
+        let themed = pull(&device_b, &config, 2_600, "device-b", backups.path())
+            .unwrap()
+            .snapshot
+            .expect("the themed snapshot must import");
+        device_b.import_backup(&themed).unwrap();
+        assert_eq!(device_b.get_config().unwrap()["darkTheme"], json!(true));
         let order: Vec<String> = device_b.load_list("20261205").unwrap().iter().map(|t| t.text.clone()).collect();
         assert_eq!(order, ["from A", "second", "third"]);
         let lists: Vec<String> = device_b.get_custom_lists().unwrap().iter().map(|l| l.name.clone()).collect();

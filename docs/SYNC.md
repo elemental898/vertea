@@ -93,6 +93,24 @@ Configured in **Settings → Sync**:
 
 **Sync now** performs a pull first, then pushes if nothing newer was found.
 
+## Verified against Nextcloud
+
+`live_webdav_round_trip_between_two_devices` and
+`live_repair_replaces_a_damaged_remote_with_local_data` are `#[ignore]`d because
+they need a server and real credentials. Run them with:
+
+```bash
+VERTEA_DAV_URL='https://your.server/cloud/remote.php/dav/files/<user>' \
+VERTEA_DAV_USER='<user>' VERTEA_DAV_PASS='<app password>' \
+  cargo test --lib live_ -- --ignored --nocapture
+```
+
+Both have passed against a real Nextcloud 26 instance: a two-database round trip
+carrying subtasks, notes, priorities, categories with colour and emoji, due
+times with alarms, durations, custom-list order, recurring events, the theme and
+other settings; plus the corrupt-file repair. **They delete the remote snapshot
+at the end** — run them against a folder you are willing to clear.
+
 ## Testing a server without the UI
 
 The transport has a live interop test against any real WebDAV server (Nextcloud,
