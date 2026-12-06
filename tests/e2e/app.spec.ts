@@ -826,6 +826,19 @@ test("a duration badge becomes a play button, then a running clock with a progre
 
   // Focus mode: the overlay dims the app and the row stays above it.
   await expect(page.locator("[data-focus-overlay]")).toBeVisible();
+  // Prove the layering rather than trusting it: the running row must paint
+  // above the dimmer, and the clock must actually advance.
+  const layering = await page.evaluate(() => {
+    const bar = document.querySelector("[data-timer-progress]")!;
+    const row = bar.closest("[data-dragrow]") as HTMLElement;
+    const overlay = document.querySelector("[data-focus-overlay]") as HTMLElement;
+    return { row: Number(getComputedStyle(row).zIndex), overlay: Number(getComputedStyle(overlay).zIndex) };
+  });
+  expect(layering.row).toBeGreaterThan(layering.overlay);
+  const clock = row.locator("[data-timer-clock]");
+  const before = await clock.innerText();
+  await page.waitForTimeout(1600);
+  expect(await clock.innerText()).not.toBe(before);
 
   // Pause keeps the clock; stop clears back to the badge.
   await toggle.click();

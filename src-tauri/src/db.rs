@@ -544,9 +544,22 @@ impl Db {
             ));
         }
 
+        // Settings that describe *this machine's* session, not the data being
+        // imported: carrying another device's values across would, for example,
+        // make this install think it already ran today and skip the day rollover.
+        let local = self.get_config().unwrap_or(Value::Null);
+        let device_local: Vec<&str> = vec!["lastDayOpened", "firstTimeOpen", "version"];
+
         self.clear_all_data()?;
         let mut config = config.unwrap();
         migrate_config(&mut config);
+        if let (Some(imported), Some(existing)) = (config.as_object_mut(), local.as_object()) {
+            for key in &device_local {
+                if let Some(value) = existing.get(*key) {
+                    imported.insert((*key).to_string(), value.clone());
+                }
+            }
+        }
         self.save_config(&config)?;
 
         if let Some(raw) = data.get("customTodoListIds") {

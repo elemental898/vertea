@@ -628,6 +628,10 @@ mod tests {
         assert_eq!(second.load_list("20261205").unwrap().len(), 1);
     }
 
+    /// The live tests share one remote folder, so they must not run at the same
+    /// time: one deletes the object the other is asserting on.
+    static LIVE_REMOTE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     /// Live interop check against a real WebDAV server (wsgidav, Apache mod_dav,
     /// Nextcloud...). Ignored by default because it needs a server; run it with
     ///
@@ -642,6 +646,7 @@ mod tests {
     #[test]
     #[ignore]
     fn live_webdav_round_trip_between_two_devices() {
+        let guard = LIVE_REMOTE.lock().unwrap_or_else(|e| e.into_inner());
         let Ok(url) = std::env::var("VERTEA_DAV_URL") else {
             panic!("set VERTEA_DAV_URL to a writable WebDAV folder");
         };
@@ -723,11 +728,13 @@ mod tests {
         forget(&config).unwrap();
         assert!(fetch(&config, &agent()).unwrap().is_none(), "remote must be gone");
         assert_eq!(device_a.load_list("20261205").unwrap().len(), 1, "local data survives forget");
+        drop(guard);
     }
 
     #[test]
     #[ignore]
     fn live_repair_replaces_a_damaged_remote_with_local_data() {
+        let guard = LIVE_REMOTE.lock().unwrap_or_else(|e| e.into_inner());
         let Ok(url) = std::env::var("VERTEA_DAV_URL") else {
             panic!("set VERTEA_DAV_URL to a writable WebDAV folder");
         };
@@ -741,7 +748,9 @@ mod tests {
         db.save_list("20261205", &[task("rescued", "20261205")]).unwrap();
         let backups = tempfile::tempdir().unwrap();
 
-        // The server holds something that is not a snapshot; the pull must refuse.
+        // Put the damage there ourselves so the test does not depend on
+        // whatever an earlier run left behind.
+        store(&config, &agent(), "{\"hello\":\"world\"}").expect("writing a corrupt file must work");
         match pull(&db, &config, 1_000, "device-a", backups.path()) {
             Err(error) => assert!(error.contains("incomplete") || error.contains("JSON"), "unexpected: {error}"),
             Ok(_) => panic!("a damaged file must not be accepted"),
@@ -755,13 +764,136 @@ mod tests {
         // And the next pull is clean rather than failing forever.
         let next = pull(&db, &config, 3_000, "device-a", backups.path()).unwrap();
         assert!(next.snapshot.is_none() && next.pushed);
+        drop(guard);
+    }
+
+    /// The objective lists every data class sync must carry. One test, every
+    /// class, over real HTTP with two databases standing in for two devices:
+    /// tasks with ordering, notes, subtasks, categories, recurring events and
+    /// their dates, custom lists with their ordering, and settings including
+    /// the theme.
+    #[test]
+    fn a_round_trip_carries_every_data_class() {
+        let server = DavServer::spawn();
+        let config = server.config("secret");
+        let no_backups = std::path::Path::new("");
+
+        let source = Db::open_in_memory().unwrap();
+        let mut detailed = task("detailed", "20261205");
+        detailed.desc = "notes with\nnewlines".into();
+        detailed.priority = 2;
+        detailed.category = Some("home".into());
+        detailed.duration = Some(45);
+        detailed.time = Some("09:30".into());
+        detailed.alarm = true;
+        detailed.sub_task_list = vec![
+            crate::models::SubTask { id: None, text: "first step".into(), checked: true },
+            crate::models::SubTask { id: None, text: "second step".into(), checked: false },
+        ];
+        source
+            .save_list("20261205", &[detailed, task("after", "20261205")])
+            .unwrap();
+        source
+            .save_custom_lists(&[
+                crate::models::CustomList { id: "projects".into(), name: "Projects".into(), position: 0 },
+                crate::models::CustomList { id: "someday".into(), name: "Someday".into(), position: 1 },
+            ])
+            .unwrap();
+        source
+            .save_categories(&[crate::models::Category {
+                id: "home".into(),
+                name: "Home".into(),
+                color: "#abcdef".into(),
+                emoji: "🏡".into(),
+                position: 0,
+            }])
+            .unwrap();
+        let mut weekly = task("water plants", "20261205");
+        weekly.repeating_event = Some("water".into());
+        source
+            .save_repeating_event(&crate::models::RepeatingEvent {
+                id: "water".into(),
+                start_date: Some("20261205".into()),
+                repeating_rule: "weekly".into(),
+                kind: Some("repeat".into()),
+                occurrences_type: None,
+                end_date: None,
+                data: weekly,
+            })
+            .unwrap();
+        let mut dates = std::collections::BTreeMap::new();
+        dates.insert("water".to_string(), true);
+        source.save_event_dates("20261205", &dates).unwrap();
+
+        // A theme plus a setting that differs from the defaults.
+        let mut settings = source.get_config().unwrap();
+        settings["darkTheme"] = json!(true);
+        settings["syncEveryMinutes"] = json!(30);
+        // A device-local key: the machine you are on owns "last day opened",
+        // so importing must not carry another machine's value across.
+        settings["lastDayOpened"] = json!("2001-01-01");
+        source.save_config(&settings).unwrap();
+
+        let outcome = pull(&source, &config, 1_000, "device-a", no_backups).unwrap();
+        assert!(outcome.pushed, "an empty remote must receive this data");
+
+        // A brand-new device, as if freshly installed and pointed at the account.
+        let target = Db::open_in_memory().unwrap();
+        let snapshot = pull(&target, &config, 2_000, "device-b", no_backups)
+            .unwrap()
+            .snapshot
+            .expect("the fresh device must import");
+        target.import_backup(&snapshot).unwrap();
+
+        let tasks = target.load_list("20261205").unwrap();
+        assert_eq!(tasks.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(), ["detailed", "after"]);
+        assert_eq!(tasks[0].desc, "notes with\nnewlines");
+        assert_eq!(tasks[0].priority, 2);
+        assert_eq!(tasks[0].category.as_deref(), Some("home"));
+        assert_eq!(tasks[0].duration, Some(45));
+        assert_eq!(tasks[0].time.as_deref(), Some("09:30"));
+        assert!(tasks[0].alarm);
+        assert_eq!(tasks[0].sub_task_list.len(), 2);
+        assert_eq!(tasks[0].sub_task_list[0].text, "first step");
+        assert!(tasks[0].sub_task_list[0].checked);
+        assert_eq!(tasks[0].sub_task_list[1].text, "second step");
+        assert!(!tasks[0].sub_task_list[1].checked);
+        assert_eq!(tasks[0].repeating_event, None);
+
+        let lists: Vec<(String, i64)> = target
+            .get_custom_lists()
+            .unwrap()
+            .into_iter()
+            .map(|l| (l.name, l.position))
+            .collect();
+        assert_eq!(lists, [("Projects".into(), 0), ("Someday".into(), 1)]);
+
+        let categories = target.get_categories().unwrap();
+        assert_eq!(categories[0].name, "Home");
+        assert_eq!(categories[0].color, "#abcdef");
+        assert_eq!(categories[0].emoji, "🏡");
+
+        let events = target.load_repeating_events().unwrap();
+        assert_eq!(events.len(), 1);
+        let water = events.get("water").expect("the series must survive");
+        assert_eq!(water.repeating_rule, "weekly");
+        assert_eq!(water.data.text, "water plants");
+        let event_dates = target.load_event_dates("20261205").unwrap();
+        assert!(event_dates.contains_key("water"));
+
+        let restored = target.get_config().unwrap();
+        assert_eq!(restored["darkTheme"], json!(true), "the theme must follow the data");
+        assert_eq!(restored["syncEveryMinutes"], json!(30));
+        // Device-local settings must not be imported from another machine: the
+        // source's 2001 date must not arrive, the local day must win.
+        let today = chrono::Local::now().format("%Y%m%d").to_string();
+        assert_eq!(restored["lastDayOpened"], json!(today));
     }
 
     #[test]
     fn closing_never_overwrites_a_snapshot_another_device_wrote() {
         let server = DavServer::spawn();
         let config = server.config("secret");
-        let no_backups = std::path::Path::new("");
 
         // This device last synced at 1_000.
         let mine = Db::open_in_memory().unwrap();

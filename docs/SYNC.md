@@ -10,7 +10,9 @@ database so a snapshot never carries secrets.
 Everything the app persists: tasks and subtasks, descriptions, priorities,
 categories, due times and reminders, durations and a timer in progress, custom
 lists and their order, recurring events and per-day occurrences, settings and
-the look of the app.
+the look of the app. `a_round_trip_carries_every_data_class` in
+`src-tauri/src/sync.rs` pushes one of every class from one database and asserts
+each arrives intact in a second one.
 
 Two things intentionally do **not** sync:
 
