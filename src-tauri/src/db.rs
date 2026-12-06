@@ -988,6 +988,19 @@ mod tests {
         db.save_list(list, &[sample_task("task", list)]).unwrap();
         db.save_custom_lists(&[CustomList { id: "c1".into(), name: "Custom".into(), position: 0 }])
             .unwrap();
+        // Ordering is data too: the round trip must preserve the exact order of
+        // tasks within a list, of custom lists, and of categories.
+        let ordered: Vec<Task> = ["first", "second", "third", "fourth"]
+            .into_iter()
+            .map(|text| sample_task(text, list))
+            .collect();
+        db.save_list(list, &ordered).unwrap();
+        db.save_custom_lists(&[
+            CustomList { id: "c1".into(), name: "Later".into(), position: 0 },
+            CustomList { id: "c2".into(), name: "Home".into(), position: 1 },
+            CustomList { id: "c3".into(), name: "Errands".into(), position: 2 },
+        ])
+        .unwrap();
         db.save_categories(&[
             Category { id: "w1".into(), name: "Work".into(), color: "#06b6d4".into(), emoji: "💼".into(), position: 0 },
             Category { id: "h1".into(), name: "Home".into(), color: "#77e785".into(), emoji: "".into(), position: 1 },
@@ -1016,8 +1029,10 @@ mod tests {
 
         let restored = Db::open_in_memory().unwrap();
         restored.import_backup(&backup).unwrap();
-        assert_eq!(restored.load_list(list).unwrap()[0].text, "task");
-        assert_eq!(restored.get_custom_lists().unwrap()[0].name, "Custom");
+        let texts: Vec<String> = restored.load_list(list).unwrap().iter().map(|task| task.text.clone()).collect();
+        assert_eq!(texts, ["first", "second", "third", "fourth"]);
+        let list_names: Vec<String> = restored.get_custom_lists().unwrap().iter().map(|list| list.name.clone()).collect();
+        assert_eq!(list_names, ["Later", "Home", "Errands"]);
         assert_eq!(restored.load_repeating_events().unwrap()["42"].id, "42");
         assert!(restored.load_event_dates(list).unwrap().contains_key("42"));
         assert_eq!(restored.get_config().unwrap()["darkTheme"], json!(true));

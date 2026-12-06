@@ -918,3 +918,69 @@ test("smart parsing can be turned off in Experimental", async ({ page }) => {
   await expect(column.getByText("Meditate for 15 minutes", { exact: true })).toBeVisible();
   await expect(column.locator("[data-timer-toggle]")).toHaveCount(0);
 });
+
+test("a due reminder fires a notification and its sound", async ({ page }) => {
+  // Stub the browser notification and audio before the app boots so the test can
+  // observe exactly what the reminder engine emits.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __cues: string[]; __notes: string[] };
+    w.__cues = [];
+    w.__notes = [];
+    class FakeAudio {
+      src: string;
+      constructor(src: string) {
+        this.src = src;
+      }
+      addEventListener(_event: string, handler: () => void) {
+        handler();
+      }
+      play() {
+        w.__cues.push(this.src);
+        return Promise.resolve();
+      }
+    }
+    (window as unknown as { Audio: unknown }).Audio = FakeAudio;
+    class FakeNotification {
+      static permission = "granted";
+      constructor(title: string, options: { body: string }) {
+        w.__notes.push(`${title} :: ${options.body}`);
+      }
+    }
+    (window as unknown as { Notification: unknown }).Notification = FakeNotification;
+  });
+
+  // Due in the current minute — already reached, so the engine must announce it
+  // on load. (The "fires the moment the clock hits the minute" path is covered
+  // deterministically with fake timers in tests/unit/reminders.spec.ts.)
+  const when = await page.evaluate(() => {
+    const now = new Date();
+    return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  });
+  await page.evaluate(
+    ({ today, time }) => {
+      const raw = localStorage.getItem("vertea.browser")!;
+      const data = JSON.parse(raw) as {
+        lists: Record<string, { text: string; time: string | null; alarm: boolean }[]>;
+        config: { notificationSound: string };
+      };
+      const list = data.lists[today] ?? (data.lists[today] = []);
+      list.push({ text: "announce me", time, alarm: true } as never);
+      data.config.notificationSound = "soft-bell";
+      localStorage.setItem("vertea.browser", JSON.stringify(data));
+    },
+    { today: DAY(), time: when }
+  );
+  await page.reload();
+  await ready(page);
+
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __notes: string[] }).__notes.length), {
+      timeout: 15_000
+    })
+    .toBeGreaterThan(0);
+
+  const notes = await page.evaluate(() => (window as unknown as { __notes: string[] }).__notes);
+  const cues = await page.evaluate(() => (window as unknown as { __cues: string[] }).__cues);
+  expect(notes.some((line) => line.includes("announce me"))).toBe(true);
+  expect(cues.some((src) => src.includes("soft-bell"))).toBe(true);
+});

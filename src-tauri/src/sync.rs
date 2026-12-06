@@ -642,9 +642,24 @@ mod tests {
         let mut seeded = task("from A", "20261205");
         seeded.duration = Some(30);
         seeded.desc = "with notes".into();
-        device_a.save_list("20261205", &[seeded]).unwrap();
+        // Order matters as much as content: tasks, custom lists, categories.
         device_a
-            .save_custom_lists(&[crate::models::CustomList { id: "c1".into(), name: "Later".into(), position: 0 }])
+            .save_list(
+                "20261205",
+                &[seeded, task("second", "20261205"), task("third", "20261205")],
+            )
+            .unwrap();
+        device_a
+            .save_custom_lists(&[
+                crate::models::CustomList { id: "c2".into(), name: "Second".into(), position: 0 },
+                crate::models::CustomList { id: "c1".into(), name: "First".into(), position: 1 },
+            ])
+            .unwrap();
+        device_a
+            .save_categories(&[
+                crate::models::Category { id: "h".into(), name: "Home".into(), color: "#111111".into(), emoji: "🏠".into(), position: 0 },
+                crate::models::Category { id: "w".into(), name: "Work".into(), color: "#222222".into(), emoji: "💼".into(), position: 1 },
+            ])
             .unwrap();
 
         let first = pull(&device_a, &config, 1_000, "device-a", backups.path()).unwrap();
@@ -663,7 +678,12 @@ mod tests {
         assert_eq!(imported.text, "from A");
         assert_eq!(imported.duration, Some(30));
         assert_eq!(imported.desc, "with notes");
-        assert_eq!(device_b.get_custom_lists().unwrap()[0].name, "Later");
+        let order: Vec<String> = device_b.load_list("20261205").unwrap().iter().map(|t| t.text.clone()).collect();
+        assert_eq!(order, ["from A", "second", "third"]);
+        let lists: Vec<String> = device_b.get_custom_lists().unwrap().iter().map(|l| l.name.clone()).collect();
+        assert_eq!(lists, ["Second", "First"]);
+        let categories: Vec<String> = device_b.get_categories().unwrap().iter().map(|c| c.name.clone()).collect();
+        assert_eq!(categories, ["Home", "Work"]);
 
         // B edits and pushes; A must pull B's newer state rather than clobber it.
         device_b.save_list("20261205", &[task("from B", "20261205")]).unwrap();
