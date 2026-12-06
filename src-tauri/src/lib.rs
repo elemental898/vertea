@@ -51,7 +51,7 @@ fn sync_on_exit(app: &tauri::AppHandle) {
     if !enabled {
         return;
     }
-    let _ = sync::push(db.inner(), &config, chrono::Utc::now().timestamp_millis(), "closing");
+    let _ = sync::push_on_exit(db.inner(), &config, chrono::Utc::now().timestamp_millis(), "closing");
 }
 
 pub fn run() {

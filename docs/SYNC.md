@@ -74,7 +74,9 @@ Configured in **Settings → Sync**:
   of edits becomes one request (4 s after the last change).
 - **Sync every N minutes** — a pull on an interval (1, 5, 15, 30 or 60 minutes).
 - **Sync when Vertea closes** — a final push on quit or window close, skipped
-  when the app keeps running in the tray.
+  when the app keeps running in the tray. It fetches first and refuses to write
+  when the remote is newer than this device, so closing a stale install cannot
+  undo a newer device's work.
 
 **Sync now** performs a pull first, then pushes if nothing newer was found.
 

@@ -278,6 +278,30 @@ fn write_backup(dir: &std::path::Path, snapshot: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// Push on the way out, without overwriting a snapshot another device wrote
+/// since this one last synced. A close must never lose a newer remote: fetch
+/// first and only write when local data is at least as fresh.
+pub fn push_on_exit(db: &Db, config: &SyncConfig, stamp: i64, device: &str) -> Result<(), String> {
+    let agent = agent();
+    let Ok(Some(remote)) = fetch(config, &agent) else {
+        // No remote file (or an unreachable server): a normal push is safe.
+        return push(db, config, stamp, device);
+    };
+    let remote_stamp = remote
+        .body
+        .get("vertea")
+        .and_then(|meta| meta.get("syncStamp"))
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let local_stamp = db.sync_stamp().map_err(|error| error.to_string())?;
+    if remote_stamp > local_stamp {
+        // Another device is ahead; leave its snapshot alone. The next launch
+        // pulls it instead.
+        return Ok(());
+    }
+    push(db, config, stamp, device)
+}
+
 /// Push the current database as a fresh, stamped snapshot.
 pub fn push(db: &Db, config: &SyncConfig, stamp: i64, device: &str) -> Result<(), String> {
     let agent = agent();
@@ -699,6 +723,36 @@ mod tests {
         forget(&config).unwrap();
         assert!(fetch(&config, &agent()).unwrap().is_none(), "remote must be gone");
         assert_eq!(device_a.load_list("20261205").unwrap().len(), 1, "local data survives forget");
+    }
+
+    #[test]
+    fn closing_never_overwrites_a_snapshot_another_device_wrote() {
+        let server = DavServer::spawn();
+        let config = server.config("secret");
+        let no_backups = std::path::Path::new("");
+
+        // This device last synced at 1_000.
+        let mine = Db::open_in_memory().unwrap();
+        mine.save_list("20261205", &[task("mine", "20261205")]).unwrap();
+        push(&mine, &config, 1_000, "device-a").unwrap();
+
+        // Another device writes something newer.
+        let other = Db::open_in_memory().unwrap();
+        other.save_list("20261205", &[task("theirs", "20261205")]).unwrap();
+        push(&other, &config, 5_000, "device-b").unwrap();
+
+        // Closing must not clobber it, even though a stamp is offered.
+        push_on_exit(&mine, &config, 6_000, "device-a").unwrap();
+        let remote = server.remote().unwrap();
+        assert_eq!(remote["todoLists"]["20261205"][0]["text"], json!("theirs"));
+        assert_eq!(remote["vertea"]["syncDevice"], json!("device-b"));
+        // And this device must not pretend it wrote 6_000.
+        assert_eq!(mine.sync_stamp().unwrap(), 1_000);
+
+        // When this device is the freshest, closing does write.
+        mine.save_sync_stamp(9_000, "device-a").unwrap();
+        push_on_exit(&mine, &config, 9_000, "device-a").unwrap();
+        assert_eq!(server.remote().unwrap()["todoLists"]["20261205"][0]["text"], json!("mine"));
     }
 
     #[test]
