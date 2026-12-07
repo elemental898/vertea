@@ -224,6 +224,7 @@
     "taskDuplicated": "Task Duplicated !!!",
     "duplicate": "Duplicate",
     "subtasks": "Subtasks",
+    "subtasksDone": "{done}/{total} subtasks",
     "interval": "Interval:",
     "indefinitely": "Indefinitely",
     "occurrences": "Occurrences",

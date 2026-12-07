@@ -127,6 +127,13 @@ async function remove(): Promise<void> {
   });
 }
 
+/** Subtask progress, so a task's checklist is legible without opening it. */
+const subtaskProgress = computed(() => {
+  const subs = props.task.subTaskList;
+  if (!subs?.length) return null;
+  return { done: subs.filter((s) => s.checked).length, total: subs.length };
+});
+
 const timeLabel = computed(() => formatTime(props.task.time, config.language));
 const badge = computed(() => formatDuration(props.task.duration));
 const timer = computed(() => timerOf(props.task));
@@ -216,6 +223,18 @@ const barColor = computed(() =>
         <span v-if="overdue" data-overdue class="ml-1 shrink-0 text-[10px] leading-4 text-red-600 whitespace-nowrap">
           {{ $t("ui.overdueBy", { span: overdue.label }) }}
         </span>
+        <!-- A task with subtasks must not hide them behind the dialog: the
+             count stays in the row and opens the checklist. -->
+        <button
+          v-if="subtaskProgress"
+          type="button"
+          data-subtask-chip
+          class="ml-1 flex shrink-0 items-center gap-1 rounded px-1 text-[10px] leading-4 whitespace-nowrap hover:bg-black/5 dark:hover:bg-white/10"
+          :class="subtaskProgress.done === subtaskProgress.total ? 'text-gray-400 dark:text-gray-500' : 'opacity-70'"
+          :title="$t('todoDetails.subtasksDone', { done: subtaskProgress.done, total: subtaskProgress.total })"
+          @pointerdown.stop
+          @click.stop="showDetails"
+        >{{ subtaskProgress.done }}/{{ subtaskProgress.total }}</button>
         <!-- Duration badge becomes the play control on hover; once running it
              is the clock, and the row below carries the progress bar. -->
         <button

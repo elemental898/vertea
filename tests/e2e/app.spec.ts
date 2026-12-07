@@ -325,10 +325,11 @@ test("reorders subtasks by dragging in the details modal", async ({ page }) => {
   await page.waitForTimeout(250);
   await expect(subs).toHaveText(["Two", "Three", "One"]);
 
-  // A plain press inside a row must not start a drag: the checkbox still toggles.
-  const first = subs.first();
-  await first.locator("input[type=checkbox]").check();
-  await expect(first.locator("input[type=checkbox]")).toBeChecked();
+  // A plain press inside a row must not start a drag: the checkbox still
+  // toggles. Tick the last row, since a ticked subtask moves to the bottom.
+  const last = subs.nth(2);
+  await last.locator("input[type=checkbox]").check();
+  await expect(subs.nth(2).locator("input[type=checkbox]")).toBeChecked();
 });
 
 test("day lists stay still and stay hover-quiet while a custom list is dragged", async ({ page }) => {
@@ -1037,6 +1038,33 @@ test("a due reminder fires a notification and its sound", async ({ page }) => {
   const cues = await page.evaluate(() => (window as unknown as { __cues: string[] }).__cues);
   expect(notes.some((line) => line.includes("announce me"))).toBe(true);
   expect(cues.some((src) => src.includes("soft-bell"))).toBe(true);
+});
+
+test("a task's subtask progress stays in the row and ticking one updates it", async ({ page }) => {
+  const day = DAY();
+  await addTask(page, "with subs");
+  const row = page.locator(`#list${day}`).locator("[data-dragrow]", { hasText: "with subs" });
+  await row.hover();
+  await row.getByRole("button", { name: "Task menu" }).click();
+  const add = page.getByPlaceholder("Add Subtask");
+  for (const text of ["a", "b"]) {
+    await add.fill(text);
+    await add.press("Enter");
+  }
+  await page.keyboard.press("Escape");
+  // The hover card used to be the only place a checklist was visible; the row
+  // must carry the count itself so the info is not hidden behind a dialog.
+  const chip = row.locator("[data-subtask-chip]");
+  await expect(chip).toHaveText("0/2");
+  await chip.click();
+  // Tick the last one: config moves completed subtasks to the bottom, so the
+  // last is the only index that does not shift out from under the click.
+  await page.locator("li[data-subrow] input[type=checkbox]").nth(1).check();
+  await page.keyboard.press("Escape");
+  await expect(chip).toHaveText("1/2");
+  await page.reload();
+  await ready(page);
+  await expect(page.locator(`#list${day} [data-subtask-chip]`)).toHaveText("1/2");
 });
 
 test("a hovered task stays one row: controls join it, no duplicate card", async ({ page }) => {

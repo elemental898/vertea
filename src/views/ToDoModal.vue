@@ -447,7 +447,7 @@ async function removeAllRepeating() {
           @pointerdown="startSubDrag($event, subIndex)"
         >
           <div v-if="subTaskEdit !== subIndex" class="group flex items-center gap-3 py-2" :class="sub.checked ? 'opacity-60 line-through' : ''">
-            <input type="checkbox" :checked="sub.checked" class="h-4 w-4" @change="changeSubTask(subIndex)" />
+            <input type="checkbox" v-model="sub.checked" class="h-4 w-4" @change="changeSubTask(subIndex)" />
             <span class="min-w-0 flex-1 cursor-text" @dblclick="subTaskEdit = subIndex" v-html="linkify(sub.text)" />
             <button type="button" class="hidden text-gray-500 hover:text-black group-hover:block dark:hover:text-white" @click="removeSubTask(subIndex)">
               <PhTrash :size="16" />
