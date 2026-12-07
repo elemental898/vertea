@@ -1041,54 +1041,63 @@ test("a due reminder fires a notification and its sound", async ({ page }) => {
   expect(cues.some((src) => src.includes("soft-bell"))).toBe(true);
 });
 
-test("row controls sit next to the text and still click on a short task", async ({ page }) => {
+test("non-text row content is right-aligned and the actions still click", async ({ page }) => {
   const column = page.locator(`#list${DAY()}`);
   await addTask(page, "short");
   const row = column.locator("[data-dragrow]", { hasText: "short" });
   await row.hover();
-  // The row actions used to be opacity-0 until hover, which reserved ~60px of
-  // empty space on every row. They are muted-but-visible now, and a spacer
-  // keeps them flush to the right edge so no row ends in a void.
+  // The title owns the left; everything else (priority, category, time,
+  // subtasks, timer, actions) belongs to one group flush with the right edge.
   const geometry = await row.evaluate((el) => {
     const box = el.getBoundingClientRect();
+    const text = el.querySelector("span.cursor-default") as HTMLElement;
     const remove = el.querySelector("[data-task-remove]") as HTMLElement;
     return {
       trail: Math.round(box.right - remove.getBoundingClientRect().right),
-      removeOpacity: Number(getComputedStyle(remove).opacity)
+      // The actions used to be opacity-0 until hover, reserving space that
+      // read as dead row.
+      removeOpacity: Number(getComputedStyle(remove).opacity),
+      titleEndsLeftOfActions: text.getBoundingClientRect().right <= remove.getBoundingClientRect().left
     };
   });
-  // Metadata adjacency is covered by the category-chip test; here only the
-  // right edge matters (actions used to reserve invisible space).
   expect(geometry.trail).toBeLessThan(16);
   expect(geometry.removeOpacity).toBeGreaterThan(0.2);
-  // Hidden-until-hover buttons sat under a hold-drag's start point, so the
-  // press must still reach the row and the click must still open the dialog.
+  expect(geometry.titleEndsLeftOfActions).toBe(true);
+  // The actions sit far right now, so a plain click must still open the menu.
   await row.locator("[data-task-menu]").click();
   await expect(page.getByRole("dialog")).toBeVisible();
 });
 
-test("a category chip follows the title instead of being pushed to the edge", async ({ page }) => {
+test("a category chip, time and timer all align to the right edge", async ({ page }) => {
   const day = DAY();
   await addTask(page, "Buy milk");
-  // Store the category and re-point the task at it from inside the page.
   await page.evaluate((d) => {
     const state = JSON.parse(localStorage.getItem("vertea.browser")!);
     state.categories = [{ id: "cat1", name: "Life", color: "#15803d", emoji: "", position: 0 }];
-    state.lists[d].forEach((task: { category: string | null }) => { task.category = "cat1"; });
+    state.lists[d].forEach((task: Record<string, unknown>) => {
+      task.category = "cat1";
+      task.time = "09:30";
+      task.duration = 15;
+    });
     localStorage.setItem("vertea.browser", JSON.stringify(state));
   }, day);
   await page.reload();
   await ready(page);
   const row = page.locator(`#list${day} [data-dragrow]`).first();
-  const gap = await row.evaluate((el) => {
-    const text = el.querySelector("span.cursor-default") as HTMLElement;
-    const chip = el.querySelector("[data-category-chip]") as HTMLElement;
-    const range = document.createRange();
-    range.selectNodeContents(text);
-    return Math.round(chip.getBoundingClientRect().left - range.getBoundingClientRect().right);
+  const cluster = await row.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const parts = Array.from((el.children[0] as HTMLElement).children).slice(1)
+      .map((node) => node.getBoundingClientRect());
+    return {
+      trail: Math.round(box.right - parts[parts.length - 1].right),
+      // No dead space inside the group: each part follows the previous one.
+      gaps: parts.slice(1).map((rect, index) => Math.round(rect.left - parts[index].right)),
+      titleRoom: Math.round(parts[0].left - box.left)
+    };
   });
-  // A short title beside a category used to leave ~167px of blank row.
-  expect(gap).toBeLessThan(24);
+  expect(cluster.trail).toBeLessThan(16);
+  expect(Math.max(...cluster.gaps)).toBeLessThan(16);
+  expect(cluster.titleRoom).toBeLessThan(160);
 });
 
 test("a task's subtask progress stays in the row and ticking one updates it", async ({ page }) => {

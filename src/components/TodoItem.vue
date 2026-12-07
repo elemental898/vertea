@@ -184,11 +184,11 @@ const barColor = computed(() =>
       <div class="min-h-[26px] px-2 py-0.5" />
     </template>
     <template v-else>
-      <!-- One line with the metadata directly after the title, then the row
-           actions pushed to the right edge so the row never ends in a void.
-           The title truncates instead of pushing anything onto a second line. -->
+      <!-- One line: the title owns the left and takes the slack, so every
+           non-text element (priority, category, time, subtasks, timer, actions)
+           aligns at the right edge. The title truncates rather than wrapping. -->
       <div v-if="!editing" class="group/row flex min-h-[26px] items-start gap-x-1 px-2 py-0.5 text-sm leading-5">
-        <span class="flex min-w-0 max-w-full items-start gap-1">
+        <span class="flex min-w-0 flex-1 items-start gap-1">
           <PhCheckCircle
             v-if="category"
             data-category-dot="on"
@@ -200,7 +200,7 @@ const barColor = computed(() =>
           />
           <PhCircle v-else data-category-dot="none" :size="12" class="mt-1 shrink-0 opacity-60" />
           <span
-            class="min-w-0 cursor-default truncate"
+            class="min-w-0 flex-1 cursor-default truncate"
             :class="task.checked ? 'text-gray-400 line-through dark:text-gray-500' : ''"
             :title="task.text"
             @click="onTextClick"
@@ -269,9 +269,7 @@ const barColor = computed(() =>
         </button>
         <!-- Row actions sit in the row itself: a separate hover card repeated
              the task text and covered the badge it was meant to complement.
-             The spacer keeps them at the right edge so no row ends in a void,
-             while the metadata stays next to the title. -->
-        <span aria-hidden="true" class="min-w-0 flex-1" />
+             They close the right-aligned group, so the row ends flush. -->
         <button
           type="button"
           data-task-menu
