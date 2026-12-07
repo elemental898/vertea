@@ -589,6 +589,9 @@ impl Db {
         // Everything is parsed before anything is written. A backup that failed
         // halfway used to leave the database cleared and partly refilled, and
         // `unwrap_or_default` turned an unreadable list into an empty one.
+        // Absent sections stay legal: a manual backup with no custom lists is
+        // not corrupt, it is simply empty. Only sync snapshots go through the
+        // stricter every-section check in `validateSnapshot` before this runs.
         let invalid = |what: &str, id: &str| {
             rusqlite::Error::InvalidParameterName(format!("backup {what} `{id}` is not valid"))
         };
@@ -667,7 +670,6 @@ impl Db {
         let local = self.get_config().unwrap_or(Value::Null);
         let device_local: Vec<&str> = vec!["lastDayOpened", "firstTimeOpen", "version"];
 
-        self.clear_all_data()?;
         let mut config = config;
         migrate_config(&mut config);
         if let (Some(imported), Some(existing)) = (config.as_object_mut(), local.as_object()) {
@@ -677,19 +679,131 @@ impl Db {
                 }
             }
         }
-        self.save_config(&config)?;
-        self.save_custom_lists(&custom_lists)?;
-        self.save_categories(&categories)?;
+
+        // The wipe and the refill are one transaction: a database error halfway
+        // used to commit a cleared database and surface a half-imported state.
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+        tx.execute_batch(
+            "DELETE FROM subtasks;
+             DELETE FROM tasks;
+             DELETE FROM lists;
+             DELETE FROM repeating_event_dates;
+             DELETE FROM repeating_events;
+             DELETE FROM categories;
+             -- The sync stamp describes this device, not the data being replaced:
+             -- keeping it is what lets the next pull compare correctly.
+             DELETE FROM settings WHERE key NOT IN ('syncStamp', 'syncDevice');",
+        )?;
+        tx.execute(
+            "INSERT INTO settings(key, value) VALUES(?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![CONFIG_KEY, config.to_string()],
+        )?;
+        for (index, list) in custom_lists.iter().enumerate() {
+            tx.execute(
+                "INSERT INTO lists(id, name, kind, position) VALUES(?1, ?2, 'custom', ?3)
+                 ON CONFLICT(id) DO UPDATE SET name = excluded.name, position = excluded.position, kind = 'custom'",
+                params![list.id, list.name, index as i64],
+            )?;
+        }
+        let keep: Vec<&str> = custom_lists.iter().map(|l| l.id.as_str()).collect();
+        let stale_lists: Vec<String> = {
+            let mut stmt = tx.prepare("SELECT id FROM lists WHERE kind = 'custom'")?;
+            let rows = stmt.query_map([], |row| row.get(0))?;
+            rows.collect::<rusqlite::Result<Vec<String>>>()?
+        };
+        for id in stale_lists {
+            if !keep.contains(&id.as_str()) {
+                tx.execute("DELETE FROM lists WHERE id = ?1", [&id])?;
+            }
+        }
+        for (index, category) in categories.iter().enumerate() {
+            tx.execute(
+                "INSERT INTO categories(id, name, color, emoji, position) VALUES(?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(id) DO UPDATE SET name = excluded.name, color = excluded.color,
+                   emoji = excluded.emoji, position = excluded.position",
+                params![category.id, category.name, category.color, category.emoji, index as i64],
+            )?;
+        }
+        let keep_categories: Vec<&str> = categories.iter().map(|c| c.id.as_str()).collect();
+        let stale_categories: Vec<String> = {
+            let mut stmt = tx.prepare("SELECT id FROM categories")?;
+            let rows = stmt.query_map([], |row| row.get(0))?;
+            rows.collect::<rusqlite::Result<Vec<String>>>()?
+        };
+        for id in stale_categories {
+            if !keep_categories.contains(&id.as_str()) {
+                tx.execute("UPDATE tasks SET category = NULL WHERE category = ?1", [&id])?;
+                tx.execute(
+                    "UPDATE repeating_events
+                     SET data = json_set(data, '$.category', NULL)
+                     WHERE json_extract(data, '$.category') = ?1",
+                    [&id],
+                )?;
+                tx.execute("DELETE FROM categories WHERE id = ?1", [&id])?;
+            }
+        }
         for (list_id, tasks) in &lists {
-            self.save_list(list_id, tasks)?;
+            Self::ensure_list(&tx, list_id)?;
+            tx.execute("DELETE FROM tasks WHERE list_id = ?1", [list_id])?;
+            for (position, task) in tasks.iter().enumerate() {
+                tx.execute(
+                    "INSERT INTO tasks(list_id, position, text, checked, description, priority, category, time, alarm, repeating_event, duration, timer)
+                     VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                    params![
+                        list_id,
+                        position as i64,
+                        task.text,
+                        task.checked,
+                        task.desc,
+                        task.priority,
+                        task.category,
+                        task.time,
+                        task.alarm,
+                        task.repeating_event,
+                        task.duration,
+                        task.timer.as_ref().map(|value| value.to_string()),
+                    ],
+                )?;
+                let task_id = tx.last_insert_rowid();
+                for (sub_position, sub) in task.sub_task_list.iter().enumerate() {
+                    tx.execute(
+                        "INSERT INTO subtasks(task_id, position, text, checked) VALUES(?1, ?2, ?3, ?4)",
+                        params![task_id, sub_position as i64, sub.text, sub.checked],
+                    )?;
+                }
+            }
         }
         for event in &events {
-            self.save_repeating_event(event)?;
+            tx.execute(
+                "INSERT INTO repeating_events(id, start_date, repeating_rule, type, occurrences_type, end_date, data)
+                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                 ON CONFLICT(id) DO UPDATE SET start_date = excluded.start_date,
+                   repeating_rule = excluded.repeating_rule, type = excluded.type,
+                   occurrences_type = excluded.occurrences_type, end_date = excluded.end_date,
+                   data = excluded.data",
+                params![
+                    event.id,
+                    event.start_date,
+                    event.repeating_rule,
+                    event.kind,
+                    event.occurrences_type,
+                    event.end_date,
+                    event.data.to_json_string()
+                ],
+            )?;
         }
         for (date, ids) in &event_dates {
-            self.save_event_dates(date, ids)?;
+            tx.execute("DELETE FROM repeating_event_dates WHERE date = ?1", [date])?;
+            for id in ids.keys() {
+                tx.execute(
+                    "INSERT OR IGNORE INTO repeating_event_dates(date, event_id) VALUES(?1, ?2)",
+                    params![date, id],
+                )?;
+            }
         }
-        Ok(())
+        tx.commit()
     }
 
     pub fn search_tasks(&self, query: &str, limit: usize) -> rusqlite::Result<Vec<SearchHit>> {
@@ -1157,6 +1271,48 @@ mod tests {
         });
         assert!(db.import_backup(&backup).is_err());
         assert_eq!(db.load_list(list).unwrap()[0].text, "keep me");
+    }
+
+    #[test]
+    fn import_rolls_back_completely_when_a_write_fails() {
+        let db = Db::open_in_memory().unwrap();
+        let list = "20261205";
+        db.save_list(list, &[sample_task("keep me", list)]).unwrap();
+        db.save_custom_lists(&[CustomList { id: "c1".into(), name: "Kept".into(), position: 0 }])
+            .unwrap();
+
+        // Make the second list's insert fail partway through the refill, after
+        // the wipe and the first list are already in the transaction. The whole
+        // import must roll back, not commit what it managed to write.
+        {
+            let conn = db.lock();
+            conn.execute_batch(
+                "CREATE TRIGGER probe_fail BEFORE INSERT ON tasks
+                 WHEN NEW.text = 'explode' BEGIN SELECT RAISE(ABORT, 'probe'); END;",
+            )
+            .unwrap();
+        }
+        let backup = json!({
+            "config": json!({}).to_string(),
+            "customTodoListIds": json!([{ "list_id": "c9", "list_name": "New" }]).to_string(),
+            "todoLists": {
+                "20261206": [{ "text": "fine" }],
+                "20261207": [{ "text": "explode" }],
+            },
+        });
+        assert!(db.import_backup(&backup).is_err());
+
+        assert_eq!(db.load_list(list).unwrap()[0].text, "keep me");
+        let names: Vec<String> = db
+            .get_custom_lists()
+            .unwrap()
+            .into_iter()
+            .map(|list| list.name)
+            .collect();
+        assert_eq!(names, ["Kept"]);
+        // The wiped-then-rolled-back config must still be the local default,
+        // not the empty object a committed import would have installed.
+        assert_eq!(db.get_config().unwrap()["language"], json!("en"));
     }
 
     #[test]

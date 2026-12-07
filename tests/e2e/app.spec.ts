@@ -1075,9 +1075,13 @@ test("a failed sync shows a persistent toast with Retry", async ({ page }) => {
   });
   await page.getByRole("button", { name: "Turn on sync" }).click({ force: true });
 
-  // The settings dialog is modal, so it hides everything outside it from the
-  // accessibility tree; closing it is what the user does to see the result.
-  await page.keyboard.press("Escape");
+  // A failed setup keeps the wizard open with the error; the toast sits under
+  // the modal, and the dialog hides everything outside it from the
+  // accessibility tree, so close it the way the user would.
+  // Several dialogs stack (settings + sync tab); close from the topmost.
+  const close = page.getByRole("button", { name: "Close" }).last();
+  await close.click();
+  await close.click();
   const toast = page.locator("[role=alert]", { hasText: "Sync failed" });
   await expect(toast).toBeVisible();
   await expect(toast.getByRole("button", { name: "Retry" })).toBeVisible();

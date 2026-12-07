@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { PhCheck, PhCircleNotch, PhCloudArrowUp, PhX } from "@phosphor-icons/vue";
 import BaseModal from "../../components/BaseModal.vue";
 import { config, updateConfig } from "../../stores/config";
-import { currentCredentials, pull, saveCredentials, sync, testConnection, unpair } from "../../stores/sync";
+import { currentCredentials, pull, reconfigure, saveCredentials, sync, testConnection, unpair } from "../../stores/sync";
 import { SYNC_PROVIDERS } from "../../lib/syncCore";
 import type { SyncConfig, SyncProvider } from "../../types";
 
@@ -60,11 +60,22 @@ async function finish(): Promise<void> {
   busy.value = true;
   try {
     await saveCredentials({ provider: provider.value, url: url.value, username: username.value, password: password.value });
+    // Enabled before the first pull because a winning pull reloads the page:
+    // set afterwards and the reload would restore a still-disabled config.
     updateConfig("syncEnabled", true);
     // First pull: an empty remote gets this device's data pushed up; an
     // existing remote means the wizard ends with the freshest data applied.
     // A winning pull reloads the page; an empty remote gets pushed up below.
-    await pull();
+    const result = await pull();
+    if (result === "failed") {
+      // Leaving sync on after a failed setup armed an interval that failed on
+      // every tick (a fresh failure toast each launch). Keep the credentials,
+      // which the user typed and may want to retry, but stop syncing.
+      updateConfig("syncEnabled", false);
+      reconfigure(config);
+      testError.value = sync.lastError ?? active.value.hint;
+      return;
+    }
     emit("update:open", false);
   } catch (error) {
     testError.value = error instanceof Error ? error.message : String(error);
