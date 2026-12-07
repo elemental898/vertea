@@ -9,28 +9,49 @@ import { formatDuration } from "../../lib/smartParse";
  *
  * Kept as a sibling of TimePicker (same dropdown pattern, same header slot) so
  * setting a reminder and setting a duration feel like the same gesture. The
- * field accepts minutes ("45"), hours ("2h30"), or a compact badge value
- * ("1h15m"); anything unparsable leaves the previous value.
+ * field accepts what the badge shows ("45m", "1h30m"), bare minutes ("45"),
+ * spelled units ("45 minutes", "1hour"), decimals ("1.5h") and days ("1d");
+ * anything unparsable leaves the previous value.
  */
 const props = defineProps<{ duration: number | null }>();
 const emit = defineEmits<{ change: [minutes: number | null] }>();
 
 const open = ref(false);
-const draft = ref(props.duration ? String(props.duration) : "");
+const draft = ref(props.duration ? formatDuration(props.duration) : "");
 
 watch(
   () => props.duration,
-  (value) => (draft.value = value ? String(value) : "")
+  (value) => (draft.value = value ? formatDuration(value) : "")
 );
 
-/** `2h30` → 150, `45` → 45, `1h15m` → 75; junk → null. */
+/**
+ * `2h30` → 150, `45` → 45, `1h15m` → 75, `45m` → 45, `1.5h` → 90; junk → null.
+ *
+ * Everything the badge can display (`formatDuration` emits "45m", "1h30m") must
+ * round-trip here, so the units mirror its grammar rather than just bare
+ * digits. Exponent and hex forms that `Number()` would happily take ("1e2",
+ * "0x10") are excluded by the strict shape.
+ */
 function parseDraft(): number | null {
   const raw = draft.value.trim().toLowerCase();
   if (!raw) return null;
-  const combined = /^(\d+)\s*h\s*(\d{1,2})?\s*m?$/.exec(raw);
-  if (combined) return Number(combined[1]) * 60 + (Number(combined[2] ?? 0) || 0);
+  let total = 0;
+  let matched = false;
+  const atom = /(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes|d|day|days)/g;
+  for (const match of raw.matchAll(atom)) {
+    const value = Number(match[1]);
+    const unit = match[2].startsWith("h") ? 60 : match[2].startsWith("d") ? 1440 : 1;
+    total += value * unit;
+    matched = true;
+  }
+  if (matched) {
+    total = Math.round(total);
+    return total > 0 ? total : null;
+  }
+  // A bare number of minutes: digits only, so "1e2" and "0x10" stay junk.
+  if (!/^\d+$/.test(raw)) return null;
   const minutes = Number(raw);
-  return Number.isFinite(minutes) && minutes > 0 ? Math.round(minutes) : null;
+  return minutes > 0 ? minutes : null;
 }
 
 function apply(): void {

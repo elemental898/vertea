@@ -19,6 +19,35 @@ pub struct Db {
     pub conn: Mutex<Connection>,
 }
 
+/// Older exports stored `null` for flags that are plain booleans ("checked",
+/// "alarm") or plain numbers ("priority"). serde refuses `null` for those even
+/// with `default`, so drop the keys and let the defaults apply instead of
+/// failing the whole import.
+fn normalize_legacy_nulls(tasks: &mut Value) {
+    let Some(items) = tasks.as_array_mut() else {
+        return;
+    };
+    for item in items {
+        let Some(object) = item.as_object_mut() else {
+            continue;
+        };
+        for key in ["checked", "alarm", "desc", "priority"] {
+            if object.get(key).is_some_and(Value::is_null) {
+                object.remove(key);
+            }
+        }
+        if let Some(Value::Array(sub_tasks)) = object.get_mut("subTaskList") {
+            for sub_task in sub_tasks.iter_mut() {
+                if let Some(sub_object) = sub_task.as_object_mut() {
+                    if sub_object.get("checked").is_some_and(Value::is_null) {
+                        sub_object.remove("checked");
+                    }
+                }
+            }
+        }
+    }
+}
+
 impl Db {
     pub fn open(path: &std::path::Path) -> rusqlite::Result<Self> {
         let conn = Connection::open(path)?;
@@ -538,10 +567,98 @@ impl Db {
             Some(value @ Value::Object(_)) => Some(value.clone()),
             _ => None,
         };
-        if config.is_none() {
-            return Err(rusqlite::Error::InvalidParameterName(
-                "backup has no config".into(),
-            ));
+        let config = match config {
+            Some(value) if value.is_object() => value,
+            _ => {
+                return Err(rusqlite::Error::InvalidParameterName(
+                    "backup has no config".into(),
+                ))
+            }
+        };
+
+        // A backup from a newer build carries fields this binary cannot store.
+        // Importing used to clear the database first and then drop them.
+        if let Some(schema) = data.pointer("/vertea/schema").and_then(Value::as_i64) {
+            if schema > SCHEMA_VERSION {
+                return Err(rusqlite::Error::InvalidParameterName(format!(
+                    "backup schema {schema} is newer than {SCHEMA_VERSION}"
+                )));
+            }
+        }
+
+        // Everything is parsed before anything is written. A backup that failed
+        // halfway used to leave the database cleared and partly refilled, and
+        // `unwrap_or_default` turned an unreadable list into an empty one.
+        let invalid = |what: &str, id: &str| {
+            rusqlite::Error::InvalidParameterName(format!("backup {what} `{id}` is not valid"))
+        };
+
+        let mut custom_lists: Vec<CustomList> = Vec::new();
+        if let Some(raw) = data.get("customTodoListIds") {
+            let parsed: Value = match raw {
+                Value::String(text) => serde_json::from_str(text)
+                    .map_err(|_| invalid("custom lists", "customTodoListIds"))?,
+                value => value.clone(),
+            };
+            if !parsed.is_null() {
+                let legacy: Vec<LegacyCustomList> = serde_json::from_value(parsed)
+                    .map_err(|_| invalid("custom lists", "customTodoListIds"))?;
+                custom_lists = legacy
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, item)| CustomList {
+                        id: item.list_id,
+                        name: item.list_name,
+                        position: index as i64,
+                    })
+                    .collect();
+            }
+        }
+
+        let mut categories: Vec<Category> = Vec::new();
+        if let Some(raw) = data.get("categories") {
+            let parsed: Value = match raw {
+                Value::String(text) => {
+                    serde_json::from_str(text).map_err(|_| invalid("categories", "categories"))?
+                }
+                value => value.clone(),
+            };
+            if !parsed.is_null() {
+                categories =
+                    serde_json::from_value(parsed).map_err(|_| invalid("categories", "categories"))?;
+            }
+        }
+
+        let mut lists: Vec<(String, Vec<Task>)> = Vec::new();
+        if let Some(Value::Object(todo_lists)) = data.get("todoLists") {
+            for (list_id, value) in todo_lists {
+                let mut value = value.clone();
+                normalize_legacy_nulls(&mut value);
+                let tasks: Vec<Task> =
+                    serde_json::from_value(value).map_err(|_| invalid("list", list_id))?;
+                lists.push((list_id.clone(), tasks));
+            }
+        }
+
+        let mut events: Vec<RepeatingEvent> = Vec::new();
+        if let Some(Value::Object(by_id)) = data.get("repeating_events") {
+            for (id, value) in by_id {
+                let mut event: RepeatingEvent =
+                    serde_json::from_value(value.clone()).map_err(|_| invalid("event", id))?;
+                if event.id.is_empty() {
+                    event.id = id.clone();
+                }
+                events.push(event);
+            }
+        }
+
+        let mut event_dates: Vec<(String, BTreeMap<String, bool>)> = Vec::new();
+        if let Some(Value::Object(dates)) = data.get("repeating_events_by_date") {
+            for (date, value) in dates {
+                let ids: BTreeMap<String, bool> = serde_json::from_value(value.clone())
+                    .map_err(|_| invalid("event dates", date))?;
+                event_dates.push((date.clone(), ids));
+            }
         }
 
         // Settings that describe *this machine's* session, not the data being
@@ -551,7 +668,7 @@ impl Db {
         let device_local: Vec<&str> = vec!["lastDayOpened", "firstTimeOpen", "version"];
 
         self.clear_all_data()?;
-        let mut config = config.unwrap();
+        let mut config = config;
         migrate_config(&mut config);
         if let (Some(imported), Some(existing)) = (config.as_object_mut(), local.as_object()) {
             for key in &device_local {
@@ -561,60 +678,16 @@ impl Db {
             }
         }
         self.save_config(&config)?;
-
-        if let Some(raw) = data.get("customTodoListIds") {
-            let parsed: Value = match raw {
-                Value::String(text) => serde_json::from_str(text).unwrap_or(Value::Array(vec![])),
-                value => value.clone(),
-            };
-            let legacy: Vec<LegacyCustomList> = serde_json::from_value(parsed).unwrap_or_default();
-            let lists: Vec<CustomList> = legacy
-                .into_iter()
-                .enumerate()
-                .map(|(index, item)| CustomList {
-                    id: item.list_id,
-                    name: item.list_name,
-                    position: index as i64,
-                })
-                .collect();
-            self.save_custom_lists(&lists)?;
+        self.save_custom_lists(&custom_lists)?;
+        self.save_categories(&categories)?;
+        for (list_id, tasks) in &lists {
+            self.save_list(list_id, tasks)?;
         }
-
-        if let Some(categories) = data.get("categories") {
-            let parsed = match categories {
-                Value::String(text) => serde_json::from_str(text).unwrap_or(Value::Array(vec![])),
-                value => value.clone(),
-            };
-            let categories: Vec<Category> = serde_json::from_value(parsed).unwrap_or_default();
-            self.save_categories(&categories)?;
+        for event in &events {
+            self.save_repeating_event(event)?;
         }
-
-        if let Some(Value::Object(todo_lists)) = data.get("todoLists") {
-            for (list_id, value) in todo_lists {
-                let tasks: Vec<Task> = serde_json::from_value(value.clone()).unwrap_or_default();
-                self.save_list(list_id, &tasks)?;
-            }
-        }
-
-        if let Some(Value::Object(events)) = data.get("repeating_events") {
-            for (id, value) in events {
-                let mut event: RepeatingEvent = match serde_json::from_value(value.clone()) {
-                    Ok(event) => event,
-                    Err(_) => continue,
-                };
-                if event.id.is_empty() {
-                    event.id = id.clone();
-                }
-                self.save_repeating_event(&event)?;
-            }
-        }
-
-        if let Some(Value::Object(dates)) = data.get("repeating_events_by_date") {
-            for (date, value) in dates {
-                let ids: BTreeMap<String, bool> =
-                    serde_json::from_value(value.clone()).unwrap_or_default();
-                self.save_event_dates(date, &ids)?;
-            }
+        for (date, ids) in &event_dates {
+            self.save_event_dates(date, ids)?;
         }
         Ok(())
     }
@@ -1053,6 +1126,51 @@ mod tests {
         assert_eq!(categories.len(), 2);
         assert_eq!(categories[0].name, "Work");
         assert_eq!(categories[1].emoji, "");
+    }
+
+    #[test]
+    fn import_refuses_a_newer_schema_without_touching_local_data() {
+        let db = Db::open_in_memory().unwrap();
+        let list = "20261205";
+        db.save_list(list, &[sample_task("keep me", list)]).unwrap();
+
+        let backup = json!({
+            "config": json!({}).to_string(),
+            "todoLists": { list: [] },
+            "vertea": { "schema": SCHEMA_VERSION + 1 },
+        });
+        assert!(db.import_backup(&backup).is_err());
+        // The database must be exactly as it was: a rejected import is a no-op.
+        assert_eq!(db.load_list(list).unwrap()[0].text, "keep me");
+    }
+
+    #[test]
+    fn import_rejects_an_unreadable_list_instead_of_emptying_it() {
+        let db = Db::open_in_memory().unwrap();
+        let list = "20261205";
+        db.save_list(list, &[sample_task("keep me", list)]).unwrap();
+
+        let backup = json!({
+            "config": json!({}).to_string(),
+            // `text` is a number: the whole list is unreadable.
+            "todoLists": { list: [{ "text": 5 }] },
+        });
+        assert!(db.import_backup(&backup).is_err());
+        assert_eq!(db.load_list(list).unwrap()[0].text, "keep me");
+    }
+
+    #[test]
+    fn import_accepts_legacy_null_flags() {
+        let db = Db::open_in_memory().unwrap();
+        let list = "20261205";
+        let backup = json!({
+            "config": json!({}).to_string(),
+            "todoLists": { list: [{ "text": "old", "checked": null, "alarm": null, "priority": null }] },
+        });
+        db.import_backup(&backup).unwrap();
+        let loaded = &db.load_list(list).unwrap()[0];
+        assert_eq!(loaded.text, "old");
+        assert!(!loaded.checked);
     }
 
     #[test]

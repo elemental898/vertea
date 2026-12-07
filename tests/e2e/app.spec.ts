@@ -811,18 +811,55 @@ test("smart parsing splits a trailing duration off the title", async ({ page }) 
 
 test("a duration badge becomes a play button, then a running clock with a progress bar", async ({ page }) => {
   const column = page.locator(`#list${DAY()}`);
-  await column.locator(".new-todo-input").fill("Stretch 45m");
-  await column.locator(".new-todo-input").press("Enter");
+  // Seed the duration directly: the point here is the timer, and a 1-minute run
+  // moves its bar visibly within the test, which a 45-minute one does not.
+  await page.evaluate((today) => {
+    const raw = localStorage.getItem("vertea.browser")!;
+    const data = JSON.parse(raw) as { lists: Record<string, unknown[]> };
+    data.lists[today] = [{ text: "Stretch", checked: false, listId: today, duration: 1, subTaskList: [] }];
+    localStorage.setItem("vertea.browser", JSON.stringify(data));
+  }, DAY());
+  await page.reload();
+  await ready(page);
+  // While running the badge reads the clock, not the duration, so the button is
+  // located on its own and the text is asserted separately.
   const toggle = column.locator("[data-timer-toggle]");
+  await expect(toggle).toHaveText(/1m/);
 
   // Hover reveals the play affordance on the badge.
   await column.getByText("Stretch", { exact: true }).hover();
   await expect(toggle).toBeVisible();
 
+  // The hover panel appears after a beat and must not cover the badge: it used
+  // to be drawn over the row, so reaching for the badge hit its ⋮ button instead
+  // and the timer could not be started from the row at all.
+  await page.waitForTimeout(600);
+  await expect(page.locator("#todo-item-active")).toBeVisible();
+  const reachable = await page.evaluate(() => {
+    const badge = document.querySelector("[data-timer-toggle]") as HTMLElement;
+    const box = badge.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return !!hit?.closest("[data-timer-toggle]");
+  });
+  expect(reachable).toBe(true);
+
   await toggle.click();
   const row = column.locator("[data-dragrow]", { hasText: "Stretch" });
   await expect(row.locator("[data-timer-clock]")).not.toHaveText("45m");
-  await expect(row.locator("[data-timer-progress]")).toBeVisible();
+  const bar = row.locator("[data-timer-progress]");
+  await expect(bar).toBeVisible();
+  // A bar nobody can see is not a progress bar: the fill needs a real colour and
+  // must widen as the run goes on.
+  const fill = async () =>
+    page.evaluate(() => {
+      const inner = document.querySelector("[data-timer-progress] > div") as HTMLElement;
+      return { width: inner.getBoundingClientRect().width, color: getComputedStyle(inner).backgroundColor };
+    });
+  const first = await fill();
+  expect(first.color).not.toBe("rgba(0, 0, 0, 0)");
+  expect(first.width).toBeGreaterThan(0);
+  await page.waitForTimeout(1600);
+  expect((await fill()).width).toBeGreaterThan(first.width);
 
   // Focus mode: the overlay dims the app and the row stays above it.
   await expect(page.locator("[data-focus-overlay]")).toBeVisible();
@@ -845,7 +882,7 @@ test("a duration badge becomes a play button, then a running clock with a progre
   await expect(page.locator("[data-focus-overlay]")).toBeVisible(); // paused, still focused
   await row.locator("[data-timer-stop]").click();
   await expect(page.locator("[data-focus-overlay]")).toHaveCount(0);
-  await expect(row.locator("[data-timer-toggle]", { hasText: "45m" })).toBeVisible();
+  await expect(row.locator("[data-timer-toggle]", { hasText: "1m" })).toBeVisible();
 });
 
 test("priority auto-sort lifts a high-priority task above plain ones", async ({ page }) => {
@@ -1019,4 +1056,33 @@ test("a task renders as one row, not row plus ghost edit field", async ({ page }
     .filter({ hasText: "single line of content" })
     .evaluateAll((nodes) => nodes.filter((node) => node.children.length === 0).length);
   expect(leaves).toBe(1);
+});
+
+test("a failed sync shows a persistent toast with Retry", async ({ page }) => {
+  // The browser build has no transport, so turning sync on fails for a real
+  // reason rather than a stubbed one.
+  await page.getByTitle("Settings").click();
+  await page.getByRole("button", { name: "Sync" }).click();
+  await page.getByRole("button", { name: "Set up" }).click();
+  await page.getByRole("button", { name: "Nextcloud" }).click();
+  await page.getByPlaceholder("https://example.com/cloud").fill("https://box.etwan.com/cloud");
+  await page.getByLabel(/username/i).fill("someone");
+  await page.getByLabel(/password|app password/i).fill("secret");
+  await page.getByRole("button", { name: "Test connection" }).click();
+  // The probe cannot succeed without a transport either, so go on regardless.
+  await expect(page.getByRole("button", { name: "Turn on sync" })).toBeVisible({ timeout: 10_000 }).catch(async () => {
+    await page.getByRole("button", { name: "Test connection" }).click();
+  });
+  await page.getByRole("button", { name: "Turn on sync" }).click({ force: true });
+
+  // The settings dialog is modal, so it hides everything outside it from the
+  // accessibility tree; closing it is what the user does to see the result.
+  await page.keyboard.press("Escape");
+  const toast = page.locator("[role=alert]", { hasText: "Sync failed" });
+  await expect(toast).toBeVisible();
+  await expect(toast.getByRole("button", { name: "Retry" })).toBeVisible();
+
+  // A failure must not evaporate on its own: wait past the 5 s auto-dismiss.
+  await page.waitForTimeout(6000);
+  await expect(toast).toBeVisible();
 });

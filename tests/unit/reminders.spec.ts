@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { todoLists } from "../../src/stores/todoLists";
 import { config } from "../../src/stores/config";
-import { dueAt, overdueTasks, rescheduleReminders } from "../../src/lib/notifications";
+import { dueAt, formatSpan, overdueTasks, rescheduleReminders } from "../../src/lib/notifications";
+import type { Task } from "../../src/types";
 
 // The reminder engine drives real timers and real notifications. Both are
 // stubbed so the test can assert *what fires and when* without waiting a
@@ -136,4 +137,34 @@ describe("reminders", () => {
     todoLists[DAY] = [taskAt("09:00", { checked: true }) as never];
     expect(overdueTasks(now)).toHaveLength(0);
   });
+
+
+const task = (time: unknown) => ({ text: "t", time } as unknown as Task);
+
+describe("dueAt rejects times it cannot honour", () => {
+  it("keeps valid times", () => {
+    expect(dueAt("20261207", task("09:00"))?.getHours()).toBe(9);
+    expect(dueAt("20261207", task("9:05"))?.getMinutes()).toBe(5);
+    expect(dueAt("20261207", task("23:59"))?.getMinutes()).toBe(59);
+  });
+  it("never rolls an out-of-range time into another day", () => {
+    for (const bad of ["24:00", "25:00", "-1:00", "9:60", "09:00:30", ":", "09:", "1e1:00", "abc", "", "0900"]) {
+      expect(dueAt("20261207", task(bad)), bad).toBeNull();
+    }
+  });
+  it("never accepts a day id that is not a real date", () => {
+    for (const bad of ["20260230", "20261301", "20260000", "2026123", "not-a-date"]) {
+      expect(dueAt(bad, task("09:00")), bad).toBeNull();
+    }
+  });
+  it("survives a non-string time instead of throwing", () => {
+    expect(dueAt("20261207", task(900))).toBeNull();
+    expect(dueAt("20261207", task(null))).toBeNull();
+  });
+  it("formats spans", () => {
+    expect(formatSpan(60_000)).toBe("1m");
+    expect(formatSpan(3_600_000)).toBe("1h");
+    expect(formatSpan(86_400_000)).toBe("1d");
+  });
+});
 });

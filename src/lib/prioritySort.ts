@@ -1,5 +1,5 @@
 import type { Task } from "../types";
-import { compareTasks, reorderTasksList } from "./tasks";
+import { comparePriority, compareTasks, reorderTasksList } from "./tasks";
 
 /**
  * Automatic priority ordering.
@@ -15,10 +15,11 @@ import { compareTasks, reorderTasksList } from "./tasks";
  * ships against, and the tie-break is explicit anyway so the guarantee does not
  * rest on the engine.
  */
-export function sortByPriority(tasks: Task[]): Task[] {
+export function sortByPriority(tasks: Task[], sinkCompleted = true): Task[] {
+  const compare = sinkCompleted ? compareTasks : comparePriority;
   return tasks
     .map((task, index) => ({ task, index }))
-    .sort((a, b) => compareTasks(a.task, b.task) || a.index - b.index)
+    .sort((a, b) => compare(a.task, b.task) || a.index - b.index)
     .map((entry) => entry.task);
 }
 
@@ -27,8 +28,8 @@ export function sortByPriority(tasks: Task[]): Task[] {
  * the user's explicit intent and must win over the automatic rule. Tasks in a
  * list the user has hand-ordered still sort once on load if `auto` is on.
  */
-export function applyPrioritySort(tasks: Task[], enabled: boolean): Task[] {
-  return enabled ? sortByPriority(tasks) : tasks;
+export function applyPrioritySort(tasks: Task[], enabled: boolean, sinkCompleted = true): Task[] {
+  return enabled ? sortByPriority(tasks, sinkCompleted) : tasks;
 }
 
 /** Kept for parity with the manual command, which ignores config. */

@@ -1,5 +1,6 @@
 import type { Category, Config, CustomList, RepeatingEvent, SearchHit, SyncConfig, Task } from "../types";
 import { todayId } from "./date";
+import { SCHEMA_VERSION } from "./syncCore";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 
@@ -272,7 +273,7 @@ function buildBackup(state: BrowserState) {
     todoLists,
     repeating_events: state.repeatingEvents,
     repeating_events_by_date: state.eventDates,
-    vertea: { schema: 2, exportedAt: new Date().toISOString(), engine: "browser" }
+    vertea: { schema: SCHEMA_VERSION, exportedAt: new Date().toISOString(), engine: "browser" }
   };
 }
 

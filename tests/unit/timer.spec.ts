@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { clockOf, elapsedMs, isFinished, progressOf, timerOf } from "../../src/stores/timer";
+import { clockOf, elapsedMs, isFinished, progressOf, startTimer, timerOf } from "../../src/stores/timer";
+import { todoLists } from "../../src/stores/todoLists";
 import { formatSpan, overdueOf, dueAt } from "../../src/lib/notifications";
 import { newTask, type Task } from "../../src/types";
 
@@ -80,5 +81,24 @@ describe("badge-free tasks", () => {
     const plain = newTask("20261205", "No timer");
     expect(plain.duration).toBeNull();
     expect(plain.timer).toBeNull();
+  });
+});
+
+describe("timer restarts and malformed state", () => {
+  it("keeps the live segment when a running timer is started again", async () => {
+    const task = timedTask({ duration: 15, timer: { startedAt: Date.now() - 10_000, accumulated: 0, running: true } });
+    // `timedTask` puts every task in the same day list; give it a stable id.
+    task.listId = "20261207";
+    task.id = 424242;
+    todoLists["20261207"] = [task];
+    await startTimer("20261207", task.id);
+    const restored = timerOf(task)!;
+    expect(restored.accumulated).toBeGreaterThanOrEqual(9_500);
+  });
+
+  it("never shows a negative clock or progress from corrupt data", () => {
+    const task = timedTask({ duration: 15, timer: { startedAt: Date.now(), accumulated: -5_000, running: false } });
+    expect(clockOf(task)).not.toContain("-");
+    expect(progressOf(task)).toBe(0);
   });
 });

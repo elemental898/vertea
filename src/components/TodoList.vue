@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from "vue";
 import type { Task } from "../types";
 import { config } from "../stores/config";
-import { addTodo, loadList, reorderWithConfig, saveList, todoLists } from "../stores/todoLists";
+import { addTodo, autoOrderEnabled, loadList, saveList, sortListNow, todoLists } from "../stores/todoLists";
 import { generateInstances, loadGeneratedByDate, removeGeneratedInstances } from "../stores/repeating";
 import { newTask } from "../types";
 import { isBeforeToday } from "../lib/date";
@@ -46,8 +46,10 @@ async function add() {
   addTodo(task);
   playCue("add", config.interfaceSounds);
   newText.value = "";
+  // Sort before the single save: a save followed by a reorder writes twice and
+  // the reorder lands after the input already offered the previous order.
+  if (autoOrderEnabled()) sortListNow(props.id);
   await saveList(props.id);
-  if (config.sortByPriority) await reorderWithConfig(props.id);
   refreshDayNotifications(props.id);
 }
 

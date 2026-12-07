@@ -286,7 +286,7 @@ async function remove() {
   playCue("delete", config.interfaceSounds);
   await saveList(undoElement.value.todo.listId);
   modalOpen.todo = false;
-  pushToast(t("todoDetails.taskRemoved"), `(${t("ui.undo")})`, undoRemove);
+  pushToast(t("todoDetails.taskRemoved"), { subText: `(${t("ui.undo")})`, onSubText: undoRemove });
 }
 
 async function undoRemove() {

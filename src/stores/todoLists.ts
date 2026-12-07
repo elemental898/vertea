@@ -95,7 +95,33 @@ export function moveUndoneItems(originId: string, destinyId: string): number {
   return moved;
 }
 
+/**
+ * Is automatic ordering on?
+ *
+ * One flag decides this. `sortByPriority` was read by the add path while
+ * `autoReorderTasks` was read here, so turning either one on sorted half the
+ * time and left the list alone the rest. `autoReorderTasks` is still honoured
+ * so existing configurations do not silently stop sorting.
+ */
+export function autoOrderEnabled(): boolean {
+  return config.sortByPriority || config.autoReorderTasks;
+}
+
+/**
+ * Re-order in memory, so the next save carries the order in one write.
+ *
+ * Replaces the contents of the existing array rather than swapping in a new
+ * one: the list component is handed `todoLists[id]` as a prop, and a fresh
+ * array would leave it rendering the old order until a reload.
+ */
+export function sortListNow(listId: string): void {
+  const list = todoLists[listId];
+  if (!list) return;
+  list.splice(0, list.length, ...reorderTasksList(list, config.moveCompletedTaskToBottom));
+}
+
+/** Re-apply the configured order and persist it. */
 export async function reorderWithConfig(listId: string): Promise<void> {
-  if (config.autoReorderTasks) todoLists[listId] = reorderTasksList(todoLists[listId]);
+  if (autoOrderEnabled()) sortListNow(listId);
   await saveList(listId);
 }

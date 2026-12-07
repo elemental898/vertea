@@ -1,5 +1,7 @@
 import { reactive } from "vue";
 import { db, isTauri, onDatabaseMutation } from "../lib/db";
+import { dismissToast, pushToast, toasts, updateToast } from "./ui";
+import { i18n } from "../i18n";
 import { deviceId, isRemoteDamage, mergeSnapshot, normalizeProviderUrl, validateSnapshot } from "../lib/syncCore";
 import type { Config, SyncConfig, Task, TaskTimer } from "../types";
 
@@ -39,6 +41,53 @@ let credentials: SyncConfig | null = null;
 let settings: Config | null = null;
 
 const lastSyncedKey = "vertea.lastSyncedAt";
+/** The one sync toast on screen, so a burst of triggers does not stack them. */
+let toastId: number | null = null;
+
+/**
+ * Mirror the run in the bottom-right stack: a spinner while it works, and a
+ * toast that stays put with Retry when it fails. Success is quiet — the state
+ * is already in Settings, and a toast for every background pull would be noise.
+ */
+function showSyncToast(): void {
+  if (toastAlive()) {
+    updateToast(toastId!, i18n.global.t("ui.syncToastActive"), { busy: true });
+    return;
+  }
+  // The remembered toast may be gone because the user closed it; a stale id
+  // would make the next failure update nothing and report itself to no one.
+  toastId = pushToast(i18n.global.t("ui.syncToastActive"), { busy: true });
+}
+
+function clearSyncToast(): void {
+  if (toastId !== null) dismissToast(toastId);
+  toastId = null;
+}
+
+/** True when the toast on screen is still the one this module owns. */
+function toastAlive(): boolean {
+  return toastId !== null && toasts.some((toast) => toast.id === toastId);
+}
+
+function failSyncToast(): void {
+  const retry = () => {
+    clearSyncToast();
+    void pull();
+  };
+  if (toastAlive()) {
+    updateToast(toastId!, i18n.global.t("ui.syncToastFailed"), {
+      subText: i18n.global.t("ui.retry"),
+      onSubText: retry,
+      persistent: true
+    });
+    return;
+  }
+  toastId = pushToast(i18n.global.t("ui.syncToastFailed"), {
+    subText: i18n.global.t("ui.retry"),
+    onSubText: retry,
+    persistent: true
+  });
+}
 
 export function stampNow(): number {
   return Date.now();
@@ -59,7 +108,16 @@ export async function initSync(current: Config): Promise<void> {
     return;
   }
   if (!credentials) {
-    credentials = await db.syncLoadConfig();
+    try {
+      credentials = await db.syncLoadConfig();
+    } catch (error) {
+      // A missing or unreadable credentials file means "not configured"; it is
+      // not a crash, and both call sites fire this without awaiting it.
+      sync.lastError = syncErrorMessage(error);
+      sync.configured = false;
+      sync.state = "off";
+      return;
+    }
   }
   sync.configured = !!credentials;
   if (!credentials) {
@@ -127,13 +185,21 @@ export async function push(): Promise<boolean> {
   running = true;
   sync.state = "syncing";
   sync.lastError = null;
+  showSyncToast();
   try {
+    if (!isTauri()) {
+      // No transport in the browser build: report that honestly instead of
+      // claiming a push that cannot happen.
+      throw new Error(i18n.global.t("sync.errorNoTransport"));
+    }
     await db.syncPush(credentials, stampNow(), deviceId());
     markSynced("push");
+    clearSyncToast();
     return true;
   } catch (error) {
     sync.state = "error";
     sync.lastError = syncErrorMessage(error);
+    failSyncToast();
     return false;
   } finally {
     running = false;
@@ -159,25 +225,33 @@ export async function pull(): Promise<"pulled" | "pushed" | "unchanged" | "faile
   running = true;
   sync.state = "syncing";
   sync.lastError = null;
+  showSyncToast();
   try {
-    // The web build has no transport: nothing to pull from, nothing to merge.
+    // The web build has no transport. Reporting "unchanged" here made a sync
+    // that never happened look successful (the wizard closed silently); fail
+    // the same way `push` does so the user is told.
     if (!isTauri()) {
-      markSynced("pull");
-      return "unchanged";
+      sync.state = "error";
+      sync.lastError = i18n.global.t("sync.errorNoTransport");
+      failSyncToast();
+      return "failed";
     }
     const result = await db.syncPull(credentials, stampNow(), deviceId());
     if (result.pushed) {
       markSynced("push");
+      clearSyncToast();
       return "pushed";
     }
     if (!result.snapshot) {
       markSynced("pull");
+      clearSyncToast();
       return "unchanged";
     }
     const check = validateSnapshot(result.snapshot);
     if (!check.ok) {
       sync.state = "error";
       sync.lastError = check.reason ?? "sync.errorNotSnapshot";
+      failSyncToast();
       return "failed";
     }
     const merged = mergeSnapshot({}, result.snapshot, settings as Config);
@@ -192,11 +266,15 @@ export async function pull(): Promise<"pulled" | "pushed" | "unchanged" | "faile
       // interval and change triggers retry.
     }
     markSynced("pull");
+    // The page is about to reload; leaving a spinner would flash it again on
+    // the way out.
+    clearSyncToast();
     window.location.reload();
     return "pulled";
   } catch (error) {
     sync.state = "error";
     sync.lastError = syncErrorMessage(error);
+    failSyncToast();
     return "failed";
   } finally {
     running = false;
@@ -236,6 +314,8 @@ export async function unpair(): Promise<void> {
   }
   credentials = null;
   sync.configured = false;
+  sync.lastError = null;
+  clearSyncToast();
   localStorage.removeItem(lastSyncedKey);
   sync.lastSyncedAt = null;
   sync.lastDirection = null;

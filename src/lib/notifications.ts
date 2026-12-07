@@ -70,20 +70,26 @@ async function notify(title: string, body: string): Promise<void> {
   playNotificationSound(config.notificationSound);
 }
 
+const TIME_RE = /^(\d{1,2}):(\d{2})$/;
+
 /** A task's due instant, derived from its day list id plus `HH:mm`. */
 export function dueAt(listId: string, task: Task): Date | null {
-  if (!isDayList(listId) || !task.time) return null;
-  const [hours, minutes] = task.time.split(":").map(Number);
-  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
-  return new Date(
-    Number(listId.slice(0, 4)),
-    Number(listId.slice(4, 6)) - 1,
-    Number(listId.slice(6, 8)),
-    hours,
-    minutes,
-    0,
-    0
-  );
+  if (!isDayList(listId) || typeof task.time !== "string") return null;
+  const match = TIME_RE.exec(task.time.trim());
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  // `new Date` would happily roll 24:00 or 25:00 into the next day and -1:00
+  // into the previous one, turning a typo into a real reminder on the wrong
+  // day. Reject instead.
+  if (hours > 23 || minutes > 59) return null;
+  const year = Number(listId.slice(0, 4));
+  const month = Number(listId.slice(4, 6)) - 1;
+  const day = Number(listId.slice(6, 8));
+  const due = new Date(year, month, day, hours, minutes, 0, 0);
+  // A day id like 20260230 rolls into March; it is not a date we can schedule.
+  if (due.getFullYear() !== year || due.getMonth() !== month || due.getDate() !== day) return null;
+  return due;
 }
 
 export interface OverdueInfo {
@@ -130,8 +136,13 @@ export function overdueTasks(now = Date.now()): { listId: string; task: Task; in
   return found.sort((a, b) => dueAt(a.listId, a.task)!.getTime() - dueAt(b.listId, b.task)!.getTime());
 }
 
+/** Identity of one alert: the task, the due moment, and what is being said. */
+export function announcementKey(kind: "due" | "overdue", listId: string, task: Task): string {
+  return `${kind}:${listId}:${task.id ?? task.text}:${task.time ?? ""}`;
+}
+
 function announce(task: Task, listId: string, kind: "due" | "overdue", extra?: string, repeat = false): void {
-  const key = `${kind}:${listId}:${task.id ?? task.text}`;
+  const key = announcementKey(kind, listId, task);
   // The due moment is announced exactly once even if a save reschedules right
   // after the timer fires. Overdue *repeats* on its interval, so it bypasses
   // the dedupe deliberately.
@@ -167,7 +178,7 @@ export function rescheduleReminders(): void {
       if (delay <= 0) {
         // Already overdue when the app opened: one announcement, then the
         // repeating alarm below covers it.
-        if (!announced.has(`due:${listId}:${task.id ?? task.text}`)) {
+        if (!announced.has(announcementKey("due", listId, task))) {
           const info = overdueOf(listId, task, now);
           if (info) announce(task, listId, "overdue", info.label);
         }
@@ -178,7 +189,10 @@ export function rescheduleReminders(): void {
       if (delay > 2_147_483_647) continue;
       dueTimers.push(
         window.setTimeout(() => {
-          const fresh = todoLists[listId]?.find((entry) => entry.id === task.id);
+          // Tasks written before ids existed all share `undefined`, so match on
+          // identity first and fall back to the exact text.
+          const list = todoLists[listId] ?? [];
+          const fresh = (task.id !== undefined ? list.find((entry) => entry.id === task.id) : undefined) ?? list.find((entry) => entry.text === task.text);
           if (!fresh || fresh.checked) return;
           announce(fresh, listId, "due");
         }, delay)

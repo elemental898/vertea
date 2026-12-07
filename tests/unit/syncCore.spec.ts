@@ -4,10 +4,35 @@ import type { Config } from "../../src/types";
 
 const baseConfig = { lastDayOpened: "20261205", firstTimeOpen: false, version: "3.2.0", darkTheme: true, language: "en" } as unknown as Config;
 
+/** Every section `export_backup` writes; importing clears all of them first. */
+const fullSnapshot = (extra: Record<string, unknown> = {}) => ({
+  config: "{}",
+  customTodoListIds: "[]",
+  categories: [],
+  todoLists: { "20261205": [{ text: "a" }] },
+  repeating_events: {},
+  repeating_events_by_date: {},
+  vertea: { schema: 3 },
+  ...extra
+});
+
 describe("validateSnapshot", () => {
   it("accepts a complete snapshot", () => {
-    const snapshot = { config: "{}", todoLists: { "20261205": [{ text: "a" }] }, categories: [] };
-    expect(validateSnapshot(snapshot).ok).toBe(true);
+    expect(validateSnapshot(fullSnapshot()).ok).toBe(true);
+  });
+
+  it("rejects a snapshot missing any section, since importing clears them all", () => {
+    for (const section of ["customTodoListIds", "categories", "repeating_events", "repeating_events_by_date"]) {
+      const partial = fullSnapshot();
+      delete (partial as Record<string, unknown>)[section];
+      expect(validateSnapshot(partial).ok, section).toBe(false);
+    }
+  });
+
+  it("rejects a config that is not an object or JSON object", () => {
+    for (const config of [5, [], true, "", "not json", "null"]) {
+      expect(validateSnapshot(fullSnapshot({ config })).ok, String(config)).toBe(false);
+    }
   });
 
   it("rejects anything that is not an object", () => {
@@ -19,12 +44,12 @@ describe("validateSnapshot", () => {
   it("rejects truncated uploads", () => {
     expect(validateSnapshot({ todoLists: {} }).ok).toBe(false);
     expect(validateSnapshot({ config: "{}" }).ok).toBe(false);
-    expect(validateSnapshot({ config: "{}", todoLists: [] }).ok).toBe(false);
+    expect(validateSnapshot(fullSnapshot({ todoLists: [] })).ok).toBe(false);
   });
 
   it("rejects malformed tasks rather than importing half a database", () => {
-    expect(validateSnapshot({ config: "{}", todoLists: { "1": { text: "x" } } }).ok).toBe(false);
-    expect(validateSnapshot({ config: "{}", todoLists: { "1": [{ checked: true }] } }).ok).toBe(false);
+    expect(validateSnapshot(fullSnapshot({ todoLists: { "1": { text: "x" } } })).ok).toBe(false);
+    expect(validateSnapshot(fullSnapshot({ todoLists: { "1": [{ checked: true }] } })).ok).toBe(false);
   });
 });
 
@@ -127,7 +152,7 @@ describe("nextcloud URL destinations", () => {
 });
 
 describe("validateSnapshot schema guard", () => {
-  const base = () => ({ config: "{}", todoLists: {}, vertea: { schema: 3 } });
+  const base = () => fullSnapshot({ todoLists: {} });
 
   it("accepts a snapshot from this schema", () => {
     expect(validateSnapshot(base()).ok).toBe(true);
@@ -143,5 +168,25 @@ describe("validateSnapshot schema guard", () => {
     const newer = base();
     newer.vertea.schema = SCHEMA_VERSION + 1;
     expect(validateSnapshot(newer)).toEqual({ ok: false, reason: "sync.errorNewerSchema" });
+  });
+});
+
+describe("URL normalisation double-encoding", () => {
+  it("keeps an already percent-encoded folder intact", () => {
+    expect(normalizeProviderUrl("nextcloud", "https://host/cloud/My%20Folder", "alice")).toBe(
+      "https://host/cloud/remote.php/dav/files/alice/My%20Folder"
+    );
+  });
+
+  it("encodes a folder the user typed with a raw space", () => {
+    expect(normalizeProviderUrl("nextcloud", "https://host/cloud/My Folder/Sub", "alice")).toBe(
+      "https://host/cloud/remote.php/dav/files/alice/My%20Folder/Sub"
+    );
+  });
+
+  it("leaves the user's files path alone", () => {
+    expect(normalizeProviderUrl("nextcloud", "https://box.etwan.com/cloud/remote.php/dav/files/me", "me")).toBe(
+      "https://box.etwan.com/cloud/remote.php/dav/files/me"
+    );
   });
 });

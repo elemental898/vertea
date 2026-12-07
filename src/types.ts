@@ -145,6 +145,10 @@ export interface Toast {
   text: string;
   subText?: string;
   onSubText?: () => void;
+  /** A spinner instead of static text — used while a background job runs. */
+  busy?: boolean;
+  /** Never auto-dismissed. Used for failures the user has to act on. */
+  persistent?: boolean;
 }
 
 let taskId = 0;

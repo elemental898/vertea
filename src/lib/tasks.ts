@@ -7,20 +7,40 @@ export function pendingTasksCount(list: Task[] | undefined): number {
 
 /** Unchecked first, then priority (3 high → 0 none), then time (none last). */
 export function compareTasks(a: Task, b: Task): number {
-  if (a.checked !== b.checked) return a.checked ? 1 : -1;
+  // `checked` arrives as `null`/`undefined` from older JSON, not just `false`;
+  // a strict comparison would treat those as a third state and float every
+  // legacy task above a freshly created one.
+  const checkedA = Boolean(a.checked);
+  const checkedB = Boolean(b.checked);
+  if (checkedA !== checkedB) return checkedA ? 1 : -1;
   const priorityA = a.priority ?? 0;
   const priorityB = b.priority ?? 0;
   if (priorityA !== priorityB) return priorityB - priorityA;
-  if (a.time !== b.time) {
-    if (a.time === null) return 1;
-    if (b.time === null) return -1;
-    return a.time < b.time ? -1 : 1;
+  // `undefined` and `null` both mean "no time"; only tasks that carry one order
+  // by it, and they come before the rest.
+  const timeA = a.time ?? null;
+  const timeB = b.time ?? null;
+  if (timeA !== timeB) {
+    if (timeA === null) return 1;
+    if (timeB === null) return -1;
+    return timeA < timeB ? -1 : 1;
   }
   return 0;
 }
 
-export function reorderTasksList(tasks: Task[]): Task[] {
-  return [...tasks].sort(compareTasks);
+/** Priority order only; no opinion about completed tasks. */
+export function comparePriority(a: Task, b: Task): number {
+  return compareTasks({ ...a, checked: false }, { ...b, checked: false });
+}
+
+/**
+ * Sort a list for display.
+ *
+ * Sending completed work to the bottom is its own setting: with it off, a
+ * finished task keeps its place and only priority decides.
+ */
+export function reorderTasksList(tasks: Task[], sinkCompleted = true): Task[] {
+  return [...tasks].sort(sinkCompleted ? compareTasks : comparePriority);
 }
 
 export function todoListToString(tasks: Task[]): string {

@@ -45,13 +45,14 @@ export function elapsedMs(task: Task, now = Date.now()): number {
 /** 0..1 progress toward the planned duration, clamped so overtime reads as full. */
 export function progressOf(task: Task, now = Date.now()): number {
   const planned = (task.duration ?? 0) * 60_000;
-  if (planned <= 0) return 0;
-  return Math.min(1, elapsedMs(task, now) / planned);
+  if (!Number.isFinite(planned) || planned <= 0) return 0;
+  const ratio = elapsedMs(task, now) / planned;
+  return Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : 0;
 }
 
 /** `mm:ss` under an hour, `h:mm:ss` above it, so the digits never jump width. */
 export function clockOf(task: Task, now = Date.now()): string {
-  const total = Math.floor(elapsedMs(task, now) / 1000);
+  const total = Math.max(0, Math.floor(elapsedMs(task, now) / 1000));
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const seconds = total % 60;
@@ -102,7 +103,10 @@ export async function startTimer(listId: string, taskId: number): Promise<void> 
   const existing = timerOf(task);
   task.timer = {
     startedAt: Date.now(),
-    accumulated: existing?.accumulated ?? 0,
+    // Bank what the previous run already earned before restarting the clock.
+    // Reading only `accumulated` threw away the live segment: starting a task
+    // that was already running reset its elapsed time to zero.
+    accumulated: existing ? elapsedMs(task) : 0,
     running: true
   };
   focus.taskId = taskId;

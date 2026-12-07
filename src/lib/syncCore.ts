@@ -34,7 +34,15 @@ export function validateSnapshot(snapshot: unknown): ValidationResult {
     return { ok: false, reason: "sync.errorNotSnapshot" };
   }
   const data = snapshot as Record<string, unknown>;
-  if (!SNAPSHOT_SECTIONS.includes("config") || data.config === undefined || data.config === null) {
+  // Importing clears every table first, so a payload missing a section would
+  // silently erase it. Each one has to be present and of the right shape.
+  for (const section of SNAPSHOT_SECTIONS) {
+    if (data[section] === undefined || data[section] === null) {
+      return { ok: false, reason: section === "config" ? "sync.errorNoSettings" : "sync.errorIncomplete" };
+    }
+  }
+  const config = parseConfig(data.config);
+  if (!config || typeof config !== "object" || Array.isArray(config)) {
     return { ok: false, reason: "sync.errorNoSettings" };
   }
   if (!data.todoLists || typeof data.todoLists !== "object" || Array.isArray(data.todoLists)) {
@@ -43,7 +51,10 @@ export function validateSnapshot(snapshot: unknown): ValidationResult {
   // A snapshot written by a newer build may carry data this one does not know
   // how to store. Importing it would drop that data on the next push, so the
   // file is refused instead — the user is told to update the older device.
-  const schema = (data.vertea as { schema?: unknown } | undefined)?.schema;
+  const schema = metaOf(data).schema;
+  if (schema !== undefined && (typeof schema !== "number" || !Number.isInteger(schema) || schema < 1)) {
+    return { ok: false, reason: "sync.errorNotSnapshot" };
+  }
   if (typeof schema === "number" && schema > SCHEMA_VERSION) {
     return { ok: false, reason: "sync.errorNewerSchema" };
   }
@@ -166,7 +177,20 @@ function splitNextcloudAddress(value: string): { root: string; folder: string } 
   const rootSegments = rootIndex === 0 ? segments.slice(0, 1) : [];
   const folderSegments = segments.slice(rootSegments.length);
   const root = `${url.origin}${rootSegments.length ? `/${rootSegments.join("/")}` : ""}`;
-  return { root, folder: folderSegments.map(encodeURIComponent).join("/") };
+  return { root, folder: folderSegments.map(encodeSegment).join("/") };
+}
+
+/**
+ * Encode one path segment without double-encoding. A URL parsed from user text
+ * arrives already encoded ("My%20Folder"), and encoding that again yields
+ * "My%2520Folder" — a folder that does not exist.
+ */
+function encodeSegment(segment: string): string {
+  try {
+    return encodeURIComponent(decodeURIComponent(segment));
+  } catch {
+    return encodeURIComponent(segment);
+  }
 }
 
 /** Providers the wizard offers, in the order it offers them. */

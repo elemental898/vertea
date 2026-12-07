@@ -14,16 +14,43 @@ import { playCue } from "../lib/sfx";
 const { t } = useI18n();
 const item = computed(() => activeTodo.value);
 const category = computed(() => categoryById(item.value?.toDo.category));
+const panel = ref<HTMLElement | null>(null);
+
+/**
+ * Place the panel beside the row, never over it.
+ *
+ * The row's own controls (the duration badge, the stop button) live in the same
+ * band the panel occupies, so covering the row made them unreachable. Below is
+ * the default; when there is no room below it goes above, and if neither fits
+ * it is pinned inside the viewport rather than pushed off the screen.
+ */
 const position = computed(() => {
   const container = item.value?.container;
   if (!container) return {};
   const rect = container.getBoundingClientRect();
-  const overlayHeight = 120;
-  let top = rect.y;
-  if (top + overlayHeight > window.innerHeight - 10) top = window.innerHeight - overlayHeight - 10;
-  return { top: `${top}px`, left: `${rect.x}px`, width: `${rect.width}px` };
+  const height = panel.value?.offsetHeight || 120;
+  const gap = 2;
+  let top = rect.y + rect.height + gap;
+  if (top + height > window.innerHeight - 8) top = rect.y - height - gap;
+  if (top < 8) top = Math.max(8, Math.min(window.innerHeight - height - 8, rect.y + rect.height + gap));
+  // Keep the width of the row but not its off-screen overhang.
+  const width = Math.min(rect.width, window.innerWidth - 16);
+  const left = Math.max(8, Math.min(rect.x, window.innerWidth - width - 8));
+  return { top: `${Math.round(top)}px`, left: `${Math.round(left)}px`, width: `${Math.round(width)}px` };
 });
+
+/** A panel that only exists while the pointer stays on it or its row. */
+const dragging = ref(false);
 const timeLabel = computed(() => (item.value ? formatTime(item.value.toDo.time, config.language) : ""));
+
+function onEnter(): void {
+  dragging.value = true;
+}
+
+function onLeave(event: MouseEvent): void {
+  dragging.value = false;
+  hide(event);
+}
 
 async function toggleCheck() {
   const current = item.value;
@@ -63,15 +90,21 @@ async function remove() {
   activeTodo.value = null;
   await saveList(current.toDoListId);
   refreshDayNotifications(current.toDoListId);
-  pushToast(t("todoDetails.taskRemoved"), `(${t("ui.undo")})`, async () => {
-    const undo = undoElement.value;
-    if (!undo) return;
-    insertTodo(undo.todo.listId, undo.index, undo.todo);
-    await saveList(undo.todo.listId);
+  pushToast(t("todoDetails.taskRemoved"), {
+    subText: `(${t("ui.undo")})`,
+    onSubText: async () => {
+      const undo = undoElement.value;
+      if (!undo) return;
+      insertTodo(undo.todo.listId, undo.index, undo.todo);
+      await saveList(undo.todo.listId);
+    }
   });
 }
 
-function hide() {
+function hide(event?: MouseEvent): void {
+  // Moving within the panel, or onto the trigger row, must not close it.
+  const next = (event?.relatedTarget as Node | null) ?? null;
+  if (next && (panel.value?.contains(next) || item.value?.container?.contains(next))) return;
   activeTodo.value = null;
 }
 </script>
@@ -80,18 +113,20 @@ function hide() {
   <div
     v-if="item"
     id="todo-item-active"
-    class="pointer-events-none fixed z-30 flex flex-col rounded-md bg-white text-sm text-[#1e1e1e] shadow-[0_2px_13px_rgba(0,0,0,0.15)] dark:bg-panel-dark dark:text-[#f7f7f7] dark:shadow-[0_2px_5px_rgba(0,0,0,0.1)]"
+    ref="panel"
+    class="pointer-events-none fixed z-40 flex flex-col rounded-md bg-white text-sm text-[#1e1e1e] shadow-[0_2px_13px_rgba(0,0,0,0.15)] dark:bg-panel-dark dark:text-[#f7f7f7] dark:shadow-[0_2px_5px_rgba(0,0,0,0.1)]"
     :style="position"
-    @mouseleave="hide"
+    @mouseenter="onEnter"
+    @mouseleave="onLeave"
     @wheel="hide"
   >
-    <div class="flex min-h-[26px] items-start gap-1 px-2 py-0.5 leading-5">
+    <div class="pointer-events-auto flex min-h-[26px] items-start gap-1 px-2 py-0.5 leading-5">
       <button type="button" class="pointer-events-auto mt-1 shrink-0" @click="toggleCheck">
         <PhCheckCircle v-if="category" :size="12" weight="fill" :color="category.color" />
         <PhCircle v-else :size="12" class="opacity-60" />
       </button>
       <span
-        class="min-w-0 flex-1"
+        class="pointer-events-auto min-w-0 flex-1 cursor-default"
         :class="item.toDo.checked ? 'text-gray-400 line-through' : ''"
         @click="toggleCheck"
         @dblclick="item.edit"

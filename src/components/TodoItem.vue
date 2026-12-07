@@ -156,14 +156,21 @@ async function haltTimer(event: Event) {
 }
 
 /** The bar colour is the task's priority; an unprioritised task uses accent. */
-const barColor = computed(() => (props.task.priority > 0 ? PRIORITY_COLORS[props.task.priority] : "var(--accent)"));
+const barColor = computed(() =>
+  props.task.priority > 0 ? PRIORITY_COLORS[props.task.priority] : "var(--color-accent)"
+);
 </script>
 
 <template>
   <div
     ref="container"
     class="border-b border-border transition-colors hover:bg-black/[0.03] dark:border-border-dark dark:hover:bg-white/[0.04]"
-    :class="[placeholder ? 'drag-placeholder' : '', ownsTimer ? 'relative z-30 bg-white dark:bg-surface-dark' : '']"
+    :class="[
+      placeholder ? 'drag-placeholder' : '',
+      ownsTimer
+        ? 'relative z-30 bg-white opacity-100 shadow-[0_0_0_1px_var(--color-border)] dark:bg-surface-dark dark:shadow-[0_0_0_1px_var(--color-border-dark)]'
+        : ''
+    ]"
     :data-dragrow="placeholder ? undefined : ''"
     :data-placeholder="placeholder ? '' : undefined"
     @pointerdown="onPointerDown"
@@ -216,7 +223,7 @@ const barColor = computed(() => (props.task.priority > 0 ? PRIORITY_COLORS[props
         <!-- Duration badge becomes the play control on hover; once running it
              is the clock, and the row below carries the progress bar. -->
         <button
-          v-if="badge && !task.checked"
+          v-if="ownsTimer || (badge && !task.checked)"
           type="button"
           data-timer-toggle
           class="ml-2 flex shrink-0 items-center gap-1 rounded px-1 text-xs leading-4 hover:bg-black/5 dark:hover:bg-white/10"
@@ -244,8 +251,16 @@ const barColor = computed(() => (props.task.priority > 0 ? PRIORITY_COLORS[props
       </div>
       <!-- Running: one bar across the whole row width, in the task's priority
            colour, filling toward the planned length. -->
-      <div v-if="ownsTimer && !placeholder" data-timer-progress class="mx-2 mb-1 h-0.5 overflow-hidden rounded bg-black/10 dark:bg-white/10">
-        <div class="h-full rounded transition-[width] duration-1000 ease-linear" :class="finished ? 'animate-pulse' : ''" :style="{ width: `${Math.round(progress * 100)}%`, background: barColor }" />
+      <div
+        v-if="ownsTimer && !placeholder"
+        data-timer-progress
+        class="mx-2 mb-1 h-[3px] overflow-hidden rounded-full bg-black/10 dark:bg-white/15"
+      >
+        <div
+          class="h-full rounded-full transition-[width] duration-1000 ease-linear"
+          :class="finished ? 'animate-pulse' : ''"
+          :style="{ width: `${Math.max(0.5, progress * 100)}%`, background: barColor }"
+        />
       </div>
       <input
         v-if="editing"
