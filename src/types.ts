@@ -119,14 +119,6 @@ export interface Config {
   [key: string]: unknown;
 }
 
-export interface ActiveTodo {
-  toDo: Task;
-  index: number;
-  toDoListId: string;
-  edit: () => void;
-  container: HTMLElement;
-}
-
 export interface SelectedTodo {
   toDo: Task;
   index: number;

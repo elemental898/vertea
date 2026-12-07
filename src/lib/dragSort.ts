@@ -12,7 +12,6 @@
 import { reactive } from "vue";
 import type { Task } from "../types";
 import { newTask } from "../types";
-import { activeTodo } from "../stores/ui";
 import { customLists, insertTodo, saveCustomLists, saveList, todoLists } from "../stores/todoLists";
 import { refreshDayNotifications } from "./notifications";
 import { playCue } from "./sfx";
@@ -322,7 +321,6 @@ function beginDrag(hooks: Hooks): void {
         return;
       }
       dragState.active = true;
-      activeTodo.value = null; // the hover card must never sit inside the drag
       document.body.classList.add("drag-sorting");
       collectRects();
     }
@@ -381,7 +379,6 @@ export function beginTaskDrag(options: {
       const source = todoLists[options.listId];
       const at = source ? source.findIndex((entry) => entry.id === taskId) : -1;
       if (at < 0) return false;
-      activeTodo.value = null;
       // Collapse the source list: everything below moves up right away.
       source.splice(at, 1);
       lift = null;

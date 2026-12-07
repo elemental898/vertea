@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
-import { PhCheckCircle, PhCircle, PhPause, PhPlay, PhStop } from "@phosphor-icons/vue";
+import { PhCheckCircle, PhCircle, PhDotsThree, PhPause, PhPlay, PhStop, PhX } from "@phosphor-icons/vue";
 import { PRIORITY_COLORS } from "../lib/priority";
 import type { Task } from "../types";
-import { activeTodo } from "../stores/ui";
+import { pushToast, selectedTodo, modalOpen, undoElement } from "../stores/ui";
 import { config } from "../stores/config";
-import { moveTodoToEnd, reorderWithConfig } from "../stores/todoLists";
+import { insertTodo, moveTodoToEnd, removeTodo, reorderWithConfig, saveList } from "../stores/todoLists";
 import { beginTaskDrag, dragState, isPlaceholderTask } from "../lib/dragSort";
 import { refreshDayNotifications } from "../lib/notifications";
 import { formatTime } from "../lib/date";
@@ -15,6 +15,9 @@ import { overdueOf } from "../lib/notifications";
 import { playCue } from "../lib/sfx";
 import { linkify } from "../lib/markdown";
 import { categoryById } from "../stores/categories";
+import { useI18n } from "vue-i18n";
+
+const { t } = useI18n();
 
 const props = defineProps<{ task: Task; index: number; listId: string }>();
 const editing = ref(false);
@@ -23,7 +26,6 @@ const input = ref<HTMLInputElement | null>(null);
 const container = ref<HTMLElement | null>(null);
 const category = computed(() => categoryById(props.task.category));
 let clickTimer: ReturnType<typeof setTimeout> | null = null;
-let hoverTimer: number | null = null;
 let suppressClick = false;
 
 const placeholder = computed(() => isPlaceholderTask(props.task));
@@ -31,7 +33,6 @@ const placeholder = computed(() => isPlaceholderTask(props.task));
 function edit() {
   text.value = props.task.text;
   editing.value = true;
-  activeTodo.value = null;
   void nextTick(() => {
     input.value?.focus();
     input.value?.select();
@@ -76,32 +77,6 @@ function onTextClick(event: MouseEvent) {
   }, 220);
 }
 
-/** Hover actions appear after a beat, so a quick press is never raced by them. */
-function showActive() {
-  if (editing.value || placeholder.value || !container.value) return;
-  if (dragState.kind) return;
-  if (hoverTimer !== null) clearTimeout(hoverTimer);
-  hoverTimer = window.setTimeout(() => {
-    if (!container.value || editing.value || dragState.kind) return;
-    if (activeTodo.value?.container === container.value) return;
-    activeTodo.value = {
-      toDo: props.task,
-      index: props.index,
-      toDoListId: props.listId,
-      edit,
-      container: container.value
-    };
-  }, 320);
-}
-
-function hideActive(event: MouseEvent) {
-  if (hoverTimer !== null) clearTimeout(hoverTimer);
-  hoverTimer = null;
-  const next = event.relatedTarget as Node | null;
-  if (next && document.getElementById("todo-item-active")?.contains(next)) return;
-  if (activeTodo.value?.container === container.value) activeTodo.value = null;
-}
-
 /** Arm a hold-to-lift drag; the engine fires only after the hold threshold. */
 function onPointerDown(event: PointerEvent) {
   if (event.button !== 0 || editing.value || placeholder.value) return;
@@ -128,6 +103,29 @@ function onPointerDown(event: PointerEvent) {
   });
 }
 
+
+/** Open the details dialog for this row. */
+function showDetails(): void {
+  selectedTodo.value = { toDo: props.task, index: props.index };
+  modalOpen.todo = true;
+}
+
+async function remove(): Promise<void> {
+  undoElement.value = { type: "task", todo: props.task, index: props.index };
+  removeTodo(props.listId, props.index);
+  playCue("delete", config.interfaceSounds);
+  await saveList(props.listId);
+  refreshDayNotifications(props.listId);
+  pushToast(t("todoDetails.taskRemoved"), {
+    subText: `(${t("ui.undo")})`,
+    onSubText: async () => {
+      const undo = undoElement.value;
+      if (!undo) return;
+      insertTodo(undo.todo.listId, undo.index, undo.todo);
+      await saveList(undo.todo.listId);
+    }
+  });
+}
 
 const timeLabel = computed(() => formatTime(props.task.time, config.language));
 const badge = computed(() => formatDuration(props.task.duration));
@@ -174,8 +172,6 @@ const barColor = computed(() =>
     :data-dragrow="placeholder ? undefined : ''"
     :data-placeholder="placeholder ? '' : undefined"
     @pointerdown="onPointerDown"
-    @mouseenter="showActive"
-    @mouseleave="hideActive"
   >
     <template v-if="placeholder">
       <div class="min-h-[26px] px-2 py-0.5" />
@@ -247,6 +243,28 @@ const barColor = computed(() =>
           @click="haltTimer"
         >
           <PhStop :size="12" weight="fill" />
+        </button>
+        <!-- Row actions sit in the row itself: a separate hover card repeated
+             the task text and covered the badge it was meant to complement. -->
+        <button
+          type="button"
+          data-task-menu
+          class="ml-1 shrink-0 rounded p-0.5 opacity-0 transition-opacity hover:bg-black/5 group-hover/row:opacity-100 focus-visible:opacity-100 dark:hover:bg-white/10"
+          :title="$t('ui.taskMenu')"
+          @pointerdown.stop
+          @click.stop="showDetails"
+        >
+          <PhDotsThree :size="16" />
+        </button>
+        <button
+          type="button"
+          data-task-remove
+          class="ml-0.5 shrink-0 rounded p-0.5 opacity-0 transition-opacity hover:bg-black/5 group-hover/row:opacity-100 focus-visible:opacity-100 dark:hover:bg-white/10"
+          :title="$t('ui.remove')"
+          @pointerdown.stop
+          @click.stop="remove"
+        >
+          <PhX :size="14" />
         </button>
       </div>
       <!-- Running: one bar across the whole row width, in the task's priority

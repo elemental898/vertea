@@ -6,7 +6,6 @@ import TodoList from "./components/TodoList.vue";
 import { loadCategories } from "./stores/categories";
 import SplashScreen from "./components/SplashScreen.vue";
 import ToastHost from "./components/ToastHost.vue";
-import ActiveTodo from "./components/ActiveTodo.vue";
 import DragPreview from "./components/DragPreview.vue";
 import ConfirmModal from "./components/ConfirmModal.vue";
 import ImportingModal from "./components/ImportingModal.vue";
@@ -346,7 +345,6 @@ async function newCustomList() {
       data-focus-overlay
       class="pointer-events-none fixed inset-0 z-20 bg-white/45 backdrop-saturate-50 dark:bg-black/45"
     />
-    <ActiveTodo />
     <DragPreview />
     <ToastHost />
     <ConfigModal />

@@ -69,11 +69,12 @@ async function addTask(page: Page, text: string) {
   await expect(column.getByText(text, { exact: true })).toBeVisible();
 }
 
+/** Hover a row and hand back that row: all its controls live in it. */
 async function hoverOverlay(page: Page, text: string) {
   await page.locator(`#list${DAY()}`).getByText(text, { exact: true }).hover({ force: true });
-  const overlay = page.locator("#todo-item-active");
-  await expect(overlay).toBeVisible();
-  return overlay;
+  const row = page.locator(`#list${DAY()}`).locator("[data-dragrow]", { hasText: text }).first();
+  await expect(row.getByRole("button", { name: "Task menu" })).toHaveClass(/opacity-100|transition/);
+  return row;
 }
 
 test.beforeEach(async ({ page }) => {
@@ -120,7 +121,7 @@ test("toggles dark theme from settings and persists it", async ({ page }) => {
 test("adds a subtask from the task details modal", async ({ page }) => {
   await addTask(page, "Water plants");
   const overlay = await hoverOverlay(page, "Water plants");
-  await overlay.locator("button").nth(1).click();
+  await overlay.getByRole("button", { name: "Task menu" }).click();
 
   const subInput = page.getByPlaceholder("Add Subtask");
   await subInput.fill("Kitchen");
@@ -131,7 +132,7 @@ test("adds a subtask from the task details modal", async ({ page }) => {
   await page.reload();
   await ready(page);
   const reopened = await hoverOverlay(page, "Water plants");
-  await reopened.locator("button").nth(1).click();
+  await reopened.getByRole("button", { name: "Task menu" }).click();
   await expect(page.getByText("Kitchen", { exact: true })).toBeVisible();
 });
 
@@ -304,7 +305,7 @@ test("reorders custom lists by dragging their grip", async ({ page }) => {
 test("reorders subtasks by dragging in the details modal", async ({ page }) => {
   await addTask(page, "Task");
   const overlay = await hoverOverlay(page, "Task");
-  await overlay.locator("button").nth(1).click();
+  await overlay.getByRole("button", { name: "Task menu" }).click();
   const add = page.getByPlaceholder("Add Subtask");
   for (const text of ["One", "Two", "Three"]) {
     await add.fill(text);
@@ -359,7 +360,7 @@ test("day lists stay still and stay hover-quiet while a custom list is dragged",
   await page.waitForTimeout(400);
   const scrollAfter = await page.evaluate(() => document.querySelector<HTMLElement>("main .overflow-y-auto")?.scrollTop ?? 0);
   expect(scrollAfter).toBe(scrollBefore); // day columns must not crawl
-  // No hover action card may appear on day rows during a list drag.
+  // A list drag must not spawn a hover card: there is none to spawn.
   await page.mouse.move(dayBox.x + dayBox.width / 2, dayBox.y + 90, { steps: 4 });
   await page.waitForTimeout(500);
   expect(await page.locator("#todo-item-active").count()).toBe(0);
@@ -415,7 +416,7 @@ test("assigns a category in the details modal and shows its chip and colour", as
 
   await addTask(page, "ship the release");
   const overlay = await hoverOverlay(page, "ship the release");
-  await overlay.locator("button").nth(1).click();
+  await overlay.getByRole("button", { name: "Task menu" }).click();
   await page.getByRole("combobox", { name: "Category" }).selectOption({ index: 1 });
   await page.getByRole("combobox", { name: "Priority" }).selectOption({ label: "High priority" });
   await page.keyboard.press("Escape");
@@ -431,7 +432,7 @@ test("assigns a category in the details modal and shows its chip and colour", as
 test("a category created from the task dialog is added to the library", async ({ page }) => {
   await addTask(page, "one task");
   const overlay = await hoverOverlay(page, "one task");
-  await overlay.locator("button").nth(1).click();
+  await overlay.getByRole("button", { name: "Task menu" }).click();
 
   await page.getByRole("combobox", { name: "Category" }).selectOption("__new");
   await page.getByPlaceholder("Category name").fill("Errands");
@@ -580,7 +581,7 @@ test("the calendar popover highlights the selected day, not today", async ({ pag
 test("the date control lives in the kebab menu, not the modal header", async ({ page }) => {
   await addTask(page, "move me");
   const overlay = await hoverOverlay(page, "move me");
-  await overlay.locator("button").nth(1).click();
+  await overlay.getByRole("button", { name: "Task menu" }).click();
 
   const dialog = page.getByRole("dialog");
   // The header no longer carries a bare date input; only the date dialog has one.
@@ -830,11 +831,9 @@ test("a duration badge becomes a play button, then a running clock with a progre
   await column.getByText("Stretch", { exact: true }).hover();
   await expect(toggle).toBeVisible();
 
-  // The hover panel appears after a beat and must not cover the badge: it used
-  // to be drawn over the row, so reaching for the badge hit its ⋮ button instead
-  // and the timer could not be started from the row at all.
-  await page.waitForTimeout(600);
-  await expect(page.locator("#todo-item-active")).toBeVisible();
+  // Every control lives in the row, so nothing can cover the badge: a hover
+  // card used to repeat the text and swallow the click on it.
+  await expect(page.locator("#todo-item-active")).toHaveCount(0);
   const reachable = await page.evaluate(() => {
     const badge = document.querySelector("[data-timer-toggle]") as HTMLElement;
     const box = badge.getBoundingClientRect();
@@ -1038,6 +1037,20 @@ test("a due reminder fires a notification and its sound", async ({ page }) => {
   const cues = await page.evaluate(() => (window as unknown as { __cues: string[] }).__cues);
   expect(notes.some((line) => line.includes("announce me"))).toBe(true);
   expect(cues.some((src) => src.includes("soft-bell"))).toBe(true);
+});
+
+test("a hovered task stays one row: controls join it, no duplicate card", async ({ page }) => {
+  const column = page.locator(`#list${DAY()}`);
+  await addTask(page, "hover me");
+  const row = column.locator("[data-dragrow]", { hasText: "hover me" });
+  await row.getByText("hover me", { exact: true }).hover();
+  // The card that used to appear carried its own copy of the title, so the task
+  // read twice on screen. It is gone; the row owns the timer, menu and delete.
+  await expect(row.locator("[data-task-menu]")).toBeVisible();
+  await expect(row.locator("[data-task-remove]")).toBeVisible();
+  await expect(page.locator("#todo-item-active")).toHaveCount(0);
+  const copies = await page.getByText("hover me", { exact: true }).count();
+  expect(copies).toBe(1);
 });
 
 test("a task renders as one row, not row plus ghost edit field", async ({ page }) => {

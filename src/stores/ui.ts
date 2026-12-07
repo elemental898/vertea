@@ -1,7 +1,6 @@
 import { reactive, ref } from "vue";
-import type { ActiveTodo, SelectedTodo, Toast, UndoElement } from "../types";
+import type { SelectedTodo, Toast, UndoElement } from "../types";
 
-export const activeTodo = ref<ActiveTodo | null>(null);
 export const selectedTodo = ref<SelectedTodo | null>(null);
 export const listToClear = ref<string | null>(null);
 export const undoElement = ref<UndoElement | null>(null);
