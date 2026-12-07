@@ -184,8 +184,12 @@ const barColor = computed(() =>
       <div class="min-h-[26px] px-2 py-0.5" />
     </template>
     <template v-else>
-      <div v-if="!editing" class="group/row flex min-h-[26px] items-start px-2 py-0.5 text-sm leading-5">
-        <span class="flex min-w-0 flex-1 items-start gap-1">
+      <!-- Controls follow the text instead of hugging the row's right edge:
+           growing the text span left ~200px of dead space next to short tasks.
+           The title keeps all remaining width, so it truncates rather than
+           pushing the controls onto a second line. -->
+      <div v-if="!editing" class="group/row flex min-h-[26px] items-start gap-x-1 px-2 py-0.5 text-sm leading-5">
+        <span class="flex min-w-0 max-w-full items-start gap-1">
           <PhCheckCircle
             v-if="category"
             data-category-dot="on"
@@ -197,8 +201,9 @@ const barColor = computed(() =>
           />
           <PhCircle v-else data-category-dot="none" :size="12" class="mt-1 shrink-0 opacity-60" />
           <span
-            class="min-w-0 cursor-default"
+            class="min-w-0 cursor-default truncate"
             :class="task.checked ? 'text-gray-400 line-through dark:text-gray-500' : ''"
+            :title="task.text"
             @click="onTextClick"
             v-html="linkify(task.text)"
           />
@@ -206,7 +211,7 @@ const barColor = computed(() =>
         <span
           v-if="task.priority > 0"
           :data-priority="task.priority"
-          class="mt-1.5 ml-2 h-1.5 w-1.5 shrink-0 rounded-full"
+          class="mt-1.5 ml-1 h-1.5 w-1.5 shrink-0 rounded-full"
           :style="{ background: PRIORITY_COLORS[task.priority] }"
           :title="$t(`tags.priority${task.priority}`)"
         />
@@ -216,7 +221,7 @@ const barColor = computed(() =>
           class="pointer-events-none ml-1 shrink-0 rounded bg-black/5 px-1 text-[10px] leading-4 whitespace-nowrap opacity-70 dark:bg-white/10"
           :style="{ color: category.color }"
         >{{ [category.emoji, category.name].filter(Boolean).join(" ") }}</span>
-        <span v-if="timeLabel" class="ml-2 flex shrink-0 items-center gap-1 text-xs" :class="overdue ? 'text-red-600' : 'opacity-60'">
+        <span v-if="timeLabel" class="ml-1 flex shrink-0 items-center gap-1 text-xs" :class="overdue ? 'text-red-600' : 'opacity-60'">
           {{ timeLabel }}
           <span v-if="config.notificationIndicator && task.alarm" class="inline-block h-1.5 w-1.5 rounded-full bg-red-500" />
         </span>
@@ -241,7 +246,7 @@ const barColor = computed(() =>
           v-if="ownsTimer || (badge && !task.checked)"
           type="button"
           data-timer-toggle
-          class="ml-2 flex shrink-0 items-center gap-1 rounded px-1 text-xs leading-4 hover:bg-black/5 dark:hover:bg-white/10"
+          class="ml-1 flex shrink-0 items-center gap-1 rounded px-1 text-xs leading-4 hover:bg-black/5 dark:hover:bg-white/10"
           :class="ownsTimer ? 'opacity-100' : 'opacity-60 group-hover/row:opacity-100'"
           :title="ownsTimer ? (timer?.running ? $t('ui.pause') : $t('ui.resume')) : $t('ui.startTimer')"
           @pointerdown.stop
@@ -270,7 +275,6 @@ const barColor = computed(() =>
           data-task-menu
           class="ml-1 shrink-0 rounded p-0.5 opacity-0 transition-opacity hover:bg-black/5 group-hover/row:opacity-100 focus-visible:opacity-100 dark:hover:bg-white/10"
           :title="$t('ui.taskMenu')"
-          @pointerdown.stop
           @click.stop="showDetails"
         >
           <PhDotsThree :size="16" />
@@ -280,7 +284,6 @@ const barColor = computed(() =>
           data-task-remove
           class="ml-0.5 shrink-0 rounded p-0.5 opacity-0 transition-opacity hover:bg-black/5 group-hover/row:opacity-100 focus-visible:opacity-100 dark:hover:bg-white/10"
           :title="$t('ui.remove')"
-          @pointerdown.stop
           @click.stop="remove"
         >
           <PhX :size="14" />

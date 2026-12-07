@@ -70,7 +70,7 @@ async function addTask(page: Page, text: string) {
 }
 
 /** Hover a row and hand back that row: all its controls live in it. */
-async function hoverOverlay(page: Page, text: string) {
+async function hoverRow(page: Page, text: string) {
   await page.locator(`#list${DAY()}`).getByText(text, { exact: true }).hover({ force: true });
   const row = page.locator(`#list${DAY()}`).locator("[data-dragrow]", { hasText: text }).first();
   await expect(row.getByRole("button", { name: "Task menu" })).toHaveClass(/opacity-100|transition/);
@@ -86,7 +86,7 @@ test.beforeEach(async ({ page }) => {
 test("adds, completes and persists a task", async ({ page }) => {
   await addTask(page, "Buy milk");
   const column = page.locator(`#list${DAY()}`);
-  await hoverOverlay(page, "Buy milk");
+  await hoverRow(page, "Buy milk");
   await column.getByText("Buy milk", { exact: true }).click();
   await expect(column.getByText("Buy milk", { exact: true })).toHaveClass(/line-through/);
 
@@ -120,7 +120,7 @@ test("toggles dark theme from settings and persists it", async ({ page }) => {
 
 test("adds a subtask from the task details modal", async ({ page }) => {
   await addTask(page, "Water plants");
-  const overlay = await hoverOverlay(page, "Water plants");
+  const overlay = await hoverRow(page, "Water plants");
   await overlay.getByRole("button", { name: "Task menu" }).click();
 
   const subInput = page.getByPlaceholder("Add Subtask");
@@ -131,7 +131,7 @@ test("adds a subtask from the task details modal", async ({ page }) => {
   await page.keyboard.press("Escape");
   await page.reload();
   await ready(page);
-  const reopened = await hoverOverlay(page, "Water plants");
+  const reopened = await hoverRow(page, "Water plants");
   await reopened.getByRole("button", { name: "Task menu" }).click();
   await expect(page.getByText("Kitchen", { exact: true })).toBeVisible();
 });
@@ -304,7 +304,7 @@ test("reorders custom lists by dragging their grip", async ({ page }) => {
 
 test("reorders subtasks by dragging in the details modal", async ({ page }) => {
   await addTask(page, "Task");
-  const overlay = await hoverOverlay(page, "Task");
+  const overlay = await hoverRow(page, "Task");
   await overlay.getByRole("button", { name: "Task menu" }).click();
   const add = page.getByPlaceholder("Add Subtask");
   for (const text of ["One", "Two", "Three"]) {
@@ -416,7 +416,7 @@ test("assigns a category in the details modal and shows its chip and colour", as
   await expect(page.getByRole("button", { name: "Categories" })).toHaveCount(0);
 
   await addTask(page, "ship the release");
-  const overlay = await hoverOverlay(page, "ship the release");
+  const overlay = await hoverRow(page, "ship the release");
   await overlay.getByRole("button", { name: "Task menu" }).click();
   await page.getByRole("combobox", { name: "Category" }).selectOption({ index: 1 });
   await page.getByRole("combobox", { name: "Priority" }).selectOption({ label: "High priority" });
@@ -432,7 +432,7 @@ test("assigns a category in the details modal and shows its chip and colour", as
 
 test("a category created from the task dialog is added to the library", async ({ page }) => {
   await addTask(page, "one task");
-  const overlay = await hoverOverlay(page, "one task");
+  const overlay = await hoverRow(page, "one task");
   await overlay.getByRole("button", { name: "Task menu" }).click();
 
   await page.getByRole("combobox", { name: "Category" }).selectOption("__new");
@@ -581,7 +581,7 @@ test("the calendar popover highlights the selected day, not today", async ({ pag
 
 test("the date control lives in the kebab menu, not the modal header", async ({ page }) => {
   await addTask(page, "move me");
-  const overlay = await hoverOverlay(page, "move me");
+  const overlay = await hoverRow(page, "move me");
   await overlay.getByRole("button", { name: "Task menu" }).click();
 
   const dialog = page.getByRole("dialog");
@@ -1040,6 +1040,25 @@ test("a due reminder fires a notification and its sound", async ({ page }) => {
   expect(cues.some((src) => src.includes("soft-bell"))).toBe(true);
 });
 
+test("row controls sit next to the text and still click on a short task", async ({ page }) => {
+  const column = page.locator(`#list${DAY()}`);
+  await addTask(page, "short");
+  const row = column.locator("[data-dragrow]", { hasText: "short" });
+  await row.hover();
+  // Controls used to be pushed to the row's right edge by a flex-1 text span,
+  // leaving a wide empty gap; they must follow the text instead.
+  const gap = await row.evaluate((el) => {
+    const text = el.querySelector("span.cursor-default") as HTMLElement;
+    const menu = el.querySelector("[data-task-menu]") as HTMLElement;
+    return Math.round(menu.getBoundingClientRect().left - text.getBoundingClientRect().right);
+  });
+  expect(gap).toBeLessThan(24);
+  // Hidden-until-hover buttons sit under a hold-drag's start point now, so the
+  // press must still reach the row and the click must still open the dialog.
+  await row.locator("[data-task-menu]").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
 test("a task's subtask progress stays in the row and ticking one updates it", async ({ page }) => {
   const day = DAY();
   await addTask(page, "with subs");
@@ -1084,7 +1103,7 @@ test("a hovered task stays one row: controls join it, no duplicate card", async 
 test("a task renders as one row, not row plus ghost edit field", async ({ page }) => {
   const column = page.locator(`#list${DAY()}`);
   await addTask(page, "single line of content");
-  await hoverOverlay(page, "single line of content");
+  await hoverRow(page, "single line of content");
   // The edit input must exist only while editing; the 3.2.0 progress-bar
   // change accidentally made it render under every non-timed task, doubling
   // each row's content.
