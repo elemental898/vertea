@@ -184,10 +184,9 @@ const barColor = computed(() =>
       <div class="min-h-[26px] px-2 py-0.5" />
     </template>
     <template v-else>
-      <!-- Controls follow the text instead of hugging the row's right edge:
-           growing the text span left ~200px of dead space next to short tasks.
-           The title keeps all remaining width, so it truncates rather than
-           pushing the controls onto a second line. -->
+      <!-- One line with the metadata directly after the title, then the row
+           actions pushed to the right edge so the row never ends in a void.
+           The title truncates instead of pushing anything onto a second line. -->
       <div v-if="!editing" class="group/row flex min-h-[26px] items-start gap-x-1 px-2 py-0.5 text-sm leading-5">
         <span class="flex min-w-0 max-w-full items-start gap-1">
           <PhCheckCircle
@@ -269,11 +268,14 @@ const barColor = computed(() =>
           <PhStop :size="12" weight="fill" />
         </button>
         <!-- Row actions sit in the row itself: a separate hover card repeated
-             the task text and covered the badge it was meant to complement. -->
+             the task text and covered the badge it was meant to complement.
+             The spacer keeps them at the right edge so no row ends in a void,
+             while the metadata stays next to the title. -->
+        <span aria-hidden="true" class="min-w-0 flex-1" />
         <button
           type="button"
           data-task-menu
-          class="ml-1 shrink-0 rounded p-0.5 opacity-0 transition-opacity hover:bg-black/5 group-hover/row:opacity-100 focus-visible:opacity-100 dark:hover:bg-white/10"
+          class="ml-1 shrink-0 rounded p-0.5 opacity-40 transition-opacity hover:bg-black/5 group-hover/row:opacity-100 focus-visible:opacity-100 dark:hover:bg-white/10"
           :title="$t('ui.taskMenu')"
           @click.stop="showDetails"
         >
@@ -282,7 +284,7 @@ const barColor = computed(() =>
         <button
           type="button"
           data-task-remove
-          class="ml-0.5 shrink-0 rounded p-0.5 opacity-0 transition-opacity hover:bg-black/5 group-hover/row:opacity-100 focus-visible:opacity-100 dark:hover:bg-white/10"
+          class="ml-0.5 shrink-0 rounded p-0.5 opacity-40 transition-opacity hover:bg-black/5 group-hover/row:opacity-100 focus-visible:opacity-100 dark:hover:bg-white/10"
           :title="$t('ui.remove')"
           @click.stop="remove"
         >

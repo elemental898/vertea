@@ -73,7 +73,8 @@ async function addTask(page: Page, text: string) {
 async function hoverRow(page: Page, text: string) {
   await page.locator(`#list${DAY()}`).getByText(text, { exact: true }).hover({ force: true });
   const row = page.locator(`#list${DAY()}`).locator("[data-dragrow]", { hasText: text }).first();
-  await expect(row.getByRole("button", { name: "Task menu" })).toHaveClass(/opacity-100|transition/);
+  // The actions are always visible (muted); hover only lifts their opacity.
+  await expect(row.getByRole("button", { name: "Task menu" })).toBeVisible();
   return row;
 }
 
@@ -1045,18 +1046,49 @@ test("row controls sit next to the text and still click on a short task", async 
   await addTask(page, "short");
   const row = column.locator("[data-dragrow]", { hasText: "short" });
   await row.hover();
-  // Controls used to be pushed to the row's right edge by a flex-1 text span,
-  // leaving a wide empty gap; they must follow the text instead.
-  const gap = await row.evaluate((el) => {
-    const text = el.querySelector("span.cursor-default") as HTMLElement;
-    const menu = el.querySelector("[data-task-menu]") as HTMLElement;
-    return Math.round(menu.getBoundingClientRect().left - text.getBoundingClientRect().right);
+  // The row actions used to be opacity-0 until hover, which reserved ~60px of
+  // empty space on every row. They are muted-but-visible now, and a spacer
+  // keeps them flush to the right edge so no row ends in a void.
+  const geometry = await row.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const remove = el.querySelector("[data-task-remove]") as HTMLElement;
+    return {
+      trail: Math.round(box.right - remove.getBoundingClientRect().right),
+      removeOpacity: Number(getComputedStyle(remove).opacity)
+    };
   });
-  expect(gap).toBeLessThan(24);
-  // Hidden-until-hover buttons sit under a hold-drag's start point now, so the
+  // Metadata adjacency is covered by the category-chip test; here only the
+  // right edge matters (actions used to reserve invisible space).
+  expect(geometry.trail).toBeLessThan(16);
+  expect(geometry.removeOpacity).toBeGreaterThan(0.2);
+  // Hidden-until-hover buttons sat under a hold-drag's start point, so the
   // press must still reach the row and the click must still open the dialog.
   await row.locator("[data-task-menu]").click();
   await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("a category chip follows the title instead of being pushed to the edge", async ({ page }) => {
+  const day = DAY();
+  await addTask(page, "Buy milk");
+  // Store the category and re-point the task at it from inside the page.
+  await page.evaluate((d) => {
+    const state = JSON.parse(localStorage.getItem("vertea.browser")!);
+    state.categories = [{ id: "cat1", name: "Life", color: "#15803d", emoji: "", position: 0 }];
+    state.lists[d].forEach((task: { category: string | null }) => { task.category = "cat1"; });
+    localStorage.setItem("vertea.browser", JSON.stringify(state));
+  }, day);
+  await page.reload();
+  await ready(page);
+  const row = page.locator(`#list${day} [data-dragrow]`).first();
+  const gap = await row.evaluate((el) => {
+    const text = el.querySelector("span.cursor-default") as HTMLElement;
+    const chip = el.querySelector("[data-category-chip]") as HTMLElement;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    return Math.round(chip.getBoundingClientRect().left - range.getBoundingClientRect().right);
+  });
+  // A short title beside a category used to leave ~167px of blank row.
+  expect(gap).toBeLessThan(24);
 });
 
 test("a task's subtask progress stays in the row and ticking one updates it", async ({ page }) => {
