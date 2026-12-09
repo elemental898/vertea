@@ -1,3 +1,73 @@
+## v3.2.0
+Dec 9, 2026
+
+3.2 makes sync trustworthy enough to leave on: a snapshot is validated before
+it replaces anything, the losing side of every conflict is kept, and a newer
+remote can no longer be clobbered by an older device. Around it, focus timers
+learned to pause with time left over, tasks sort by priority, reminders fire
+when they should, and the task row and dialogs were reworked.
+
+### Sync (Nextcloud and WebDAV)
+
+- A live round trip against Nextcloud now proves every data class: subtasks
+  with their checked state, descriptions, priorities, categories with colour
+  and emoji, due times with alarms, durations, custom lists and their order,
+  recurring occurrences, and settings
+- A remote snapshot is validated section by section before import. One from a
+  newer schema is refused with "update this device" rather than imported and
+  pushed back reduced, which would quietly delete the newer device's data
+- Import runs in one transaction: a failure midway rolls back instead of
+  leaving a cleared database
+- Device-local settings (last day opened, first-open flag, version) survive an
+  import, so a device does not skip its day rollover
+- The losing side of every conflict is backed up before it is replaced, in
+  both directions. Backup names carry a collision counter, so two syncs in one
+  second cannot overwrite each other
+- Closing the app no longer overwrites a newer remote snapshot from another
+  device
+- A winning interval pull reloads the window, so the next edit cannot save
+  stale data over the import
+- Sync commands are async, so a slow or unreachable server no longer freezes
+  the window at launch or during a pull
+- A Nextcloud address that names a folder writes the snapshot inside it
+- A damaged remote snapshot can be overwritten from Settings. The button is
+  offered only for validation errors, never for network or auth failures
+
+### Removed
+
+- Dropbox. Nextcloud and generic WebDAV remain. A credentials file written by
+  an older build reads as "not configured" instead of failing on every tick
+
+### Focus timers
+
+- A used-up timer pauses instead of stopping: the work stays banked and the row
+  keeps its clock
+- The row offers more time (+5, +10, +15, +30 minutes or a typed duration) and
+  resumes the run with the new planned length
+- Restarting a running task keeps its elapsed time; clock and progress are
+  clamped to sane values
+
+### Sorting and reminders
+
+- Tasks sort by priority, driven by one flag
+- Completed tasks sink only when that is configured; legacy null flags no
+  longer float tasks to the top
+- Reminders fire only for a real date and a valid HH:mm time, and editing the
+  time re-alerts because the due time is part of the dedupe key
+- Focus mode keeps the running row visible above the dim layer, and the hover
+  panel flips to stay on screen without covering the row
+
+### Interface
+
+- The task row is one text column: metadata and controls float at its right,
+  so a wrapped title uses the full width, and hovering expands a clipped title
+- Subtask progress stays in the row and opens the checklist
+- Nested dialogs stack: each one recedes under the dialog opened on top of it
+- Select controls match the outlined buttons instead of the browser widget
+- The clear-data button carries a real danger tint
+- A cached notification sound plays immediately instead of waiting for
+  `canplaythrough`
+
 ## v3.1.0
 Dec 6, 2026
 
