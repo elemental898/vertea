@@ -202,6 +202,7 @@
     "pause": "Pause",
     "resume": "Resume",
     "startTimer": "Start timer",
+    "addTime": "Add time",
     "duration": "Duration",
     "minutesShort": "min",
     "overdue": "Overdue",
@@ -303,16 +304,12 @@
     "intro": "Choose where Vertea stores your data. The same account on another device keeps both in step.",
     "provider_nextcloud": "Nextcloud",
     "provider_webdav": "WebDAV",
-    "provider_dropbox": "Dropbox",
     "providerNextcloudHint": "Any Nextcloud server. Create an app password in Settings → Security.",
     "providerWebdavHint": "Your own WebDAV folder, e.g. a NAS.",
-    "providerDropboxHint": "Connect with an access token from the Dropbox app console.",
     "serverUrl": "Server address",
     "username": "Username",
     "password": "Password or app password",
-    "token": "Access token",
     "folderHint": "Vertea writes one file, vertea-sync.json, directly into the folder in the address above. That folder must already exist — it does not create one.",
-    "dropboxTokenHint": "Generate a token with files.content.write and files.content.read scopes.",
     "test": "Test connection",
     "testOk": "Connected to {server}.",
     "finishHint": "Turning sync on uploads this device’s data or, if the account already has newer data, replaces it here. A backup is written first.",
@@ -345,7 +342,6 @@
     "replaceRemote": "Overwrite it with this device's data",
     "replaceRemoteHint": "The damaged file is replaced. A backup of this device's data is not needed because it stays as it is.",
     "nextcloudHint": "The address is your Nextcloud instance (e.g. https://box.example.com/cloud); Vertea writes into your files root. Put a folder in the address to use it instead, e.g. https://box.example.com/cloud/Vertea.",
-    "dropboxFolder": "Folder in Dropbox (optional)",
     "errorNewerSchema": "The remote backup was written by a newer Vertea. Update this device instead of importing it.",
     "errorNoTransport": "Sync needs the desktop app; the browser build has no connection to your server.",
     "errorIncomplete": "The remote backup is missing part of its data, so importing it would delete that data here."
@@ -353,6 +349,8 @@
   "timer": {
     "finishedTitle": "Timer finished",
     "finished": "{duration} done",
+    "needMore": "How much more time?",
+    "morePlaceholder": "15 / 1h30",
     "focusHint": "Everything else is dimmed until you pause or stop."
   }
 }

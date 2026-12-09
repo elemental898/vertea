@@ -119,6 +119,9 @@ export async function initSync(current: Config): Promise<void> {
       return;
     }
   }
+  // Dropbox was removed as a provider; a credentials file written by an older
+  // build must read as "not configured" instead of failing on every tick.
+  if (credentials && !["nextcloud", "webdav"].includes(credentials.provider)) credentials = null;
   sync.configured = !!credentials;
   if (!credentials) {
     sync.state = "off";

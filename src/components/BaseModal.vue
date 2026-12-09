@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, onUnmounted, watch } from "vue";
 import {
   DialogClose,
   DialogContent,
@@ -8,6 +9,7 @@ import {
   DialogTitle
 } from "reka-ui";
 import { PhX } from "@phosphor-icons/vue";
+import { nextModalId, openModals } from "../lib/modalStack";
 
 const props = withDefaults(
   defineProps<{
@@ -20,17 +22,38 @@ const props = withDefaults(
   { closable: true }
 );
 const emit = defineEmits<{ "update:open": [value: boolean] }>();
+
+// The newest dialog sits above the rest, and each dialog recedes under the one
+// opened on top of it, so nested panels stay visually distinct instead of
+// blending into each other.
+const modalId = nextModalId();
+const depth = computed(() => Math.max(0, openModals.value.indexOf(modalId)));
+const isTop = computed(() => openModals.value[openModals.value.length - 1] === modalId);
+
+watch(
+  () => props.open,
+  (open) => {
+    if (open) {
+      if (!openModals.value.includes(modalId)) openModals.value.push(modalId);
+    } else {
+      openModals.value = openModals.value.filter((id) => id !== modalId);
+    }
+  },
+  { immediate: true }
+);
+onUnmounted(() => {
+  openModals.value = openModals.value.filter((id) => id !== modalId);
+});
 </script>
 
 <template>
   <DialogRoot :open="open" @update:open="emit('update:open', $event)">
     <DialogPortal>
-      <DialogOverlay class="fixed inset-0 z-40 bg-black/35" />
+      <DialogOverlay class="fixed inset-0" :class="depth > 0 ? 'bg-black/50 backdrop-blur-[2px]' : 'bg-black/35'" :style="{ zIndex: 40 + depth * 10 }" />
       <DialogContent
-        class="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[min(92vw,var(--modal-width,40rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-white shadow-xl outline-none dark:border-border-dark dark:bg-panel-dark"
-        :class="fullscreen ? 'h-[85vh] w-[90vw] max-w-none' : ''"
-        :style="{ '--modal-width': width ?? '40rem' }"
-        @escape-key-down="props.closable === false && $event.preventDefault()"
+        class="fixed left-1/2 top-1/2 flex max-h-[85vh] w-[min(92vw,var(--modal-width,40rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-white shadow-xl outline-none transition-[opacity,scale] duration-150 dark:border-border-dark dark:bg-panel-dark"
+        :class="[fullscreen ? 'h-[85vh] w-[90vw] max-w-none' : '', isTop ? '' : 'pointer-events-none']"
+        :style="{ '--modal-width': width ?? '40rem', zIndex: 50 + depth * 10, opacity: isTop ? '1' : '0.55', scale: isTop ? '1' : '0.97' }"
         @pointer-down-outside="props.closable === false && $event.preventDefault()"
       >
         <header

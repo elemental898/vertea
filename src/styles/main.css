@@ -91,15 +91,45 @@ button {
   color-scheme: dark;
 }
 
+/* Selects match the outlined buttons (Import/Export) instead of the browser
+   widget: the app's own chevron, a quiet tint and a border that is actually
+   visible against the panel. These rules cover every dropdown in the app. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16' fill='none' stroke='%238b949e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.4rem center;
+  background-size: 0.75rem;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+/* Higher specificity than the `px-2` utility, so the chevron never overlaps text. */
+select:not([multiple]) {
+  padding-right: 1.5rem;
+}
+
 .dark select {
-  background-color: #21262d;
+  background-color: rgba(255, 255, 255, 0.05);
   color: #c9d1d9;
-  border-color: #30363d;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.dark select:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
 .dark select option {
   background-color: #21262d;
   color: #c9d1d9;
+}
+
+select:focus-visible {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 45%, transparent);
 }
 
 /* Animated custom-list reordering. */

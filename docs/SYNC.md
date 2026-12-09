@@ -1,7 +1,7 @@
 # Sync
 
 Vertea keeps every device on the same data by storing one snapshot file in a
-folder you control: Nextcloud, any generic WebDAV server, or Dropbox. Nothing
+folder you control: Nextcloud or any generic WebDAV server. Nothing
 leaves your machine except that file, and the credentials are stored outside the
 database so a snapshot never carries secrets.
 
@@ -48,17 +48,6 @@ Open **Settings → Sync → Set up**, pick a provider, and fill in the fields.
 Server address: the **folder** you want to sync into, e.g.
 `https://dav.example.com/vertea`. Username and password as your server expects.
 The folder must exist.
-
-### Dropbox
-
-1. Create an app in the [Dropbox app console](https://www.dropbox.com/developers/apps)
-   with `files.content.read` and `files.content.write` scopes.
-2. Generate an access token and paste it into **Access token**. No username is
-   needed.
-3. **Folder in Dropbox** is optional. Leave it empty to write
-   `/vertea-sync.json` at the account root, or name an existing folder to write
-   `/Vertea/vertea-sync.json` inside it. Like the other providers, Vertea never
-   creates the folder.
 
 ## How a sync decides what wins
 
@@ -171,7 +160,7 @@ database is left untouched.
 
 | Message | Meaning |
 |---|---|
-| `unauthorized` | Wrong username, password or token; for Nextcloud, use an app password |
+| `unauthorized` | Wrong username or password; for Nextcloud, use an app password |
 | `forbidden` | The account cannot write to that folder |
 | `not found` | The folder in the address does not exist |
 | `the remote snapshot is not valid JSON` | The file was truncated or replaced by something else; delete it on the server and sync again |

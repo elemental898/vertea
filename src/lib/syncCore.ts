@@ -26,7 +26,7 @@ export interface ValidationResult {
 /**
  * Is this payload a Vertea snapshot we may import?
  *
- * A truncated upload, a stray Dropbox file or a half-written JSON blob must all
+ * A truncated upload, a stray remote file or a half-written JSON blob must all
  * fail here rather than in the database layer: importing replaces everything.
  */
 export function validateSnapshot(snapshot: unknown): ValidationResult {
@@ -124,7 +124,6 @@ export function deviceId(): string {
 export function normalizeProviderUrl(provider: SyncConfig["provider"], input: string, username: string): string {
   const trimmed = input.trim().replace(/\/+$/, "");
   if (!trimmed) return trimmed;
-  if (provider === "dropbox") return trimmed;
   if (provider === "nextcloud") {
     if (trimmed.includes("/remote.php/dav")) return trimmed;
     // A Nextcloud address is `<instance>/remote.php/dav/files/<user>`. Anything
@@ -196,6 +195,5 @@ function encodeSegment(segment: string): string {
 /** Providers the wizard offers, in the order it offers them. */
 export const SYNC_PROVIDERS: { id: SyncConfig["provider"]; label: string; hint: string; needsUsername: boolean }[] = [
   { id: "nextcloud", label: "Nextcloud", hint: "sync.providerNextcloudHint", needsUsername: true },
-  { id: "webdav", label: "WebDAV", hint: "sync.providerWebdavHint", needsUsername: true },
-  { id: "dropbox", label: "Dropbox", hint: "sync.providerDropboxHint", needsUsername: false }
+  { id: "webdav", label: "WebDAV", hint: "sync.providerWebdavHint", needsUsername: true }
 ];

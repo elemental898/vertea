@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clockOf, elapsedMs, isFinished, progressOf, startTimer, timerOf } from "../../src/stores/timer";
+import { clockOf, elapsedMs, extendTimer, focus, isFinished, progressOf, startTimer, stopTimer, timerOf } from "../../src/stores/timer";
 import { todoLists } from "../../src/stores/todoLists";
 import { formatSpan, overdueOf, dueAt } from "../../src/lib/notifications";
 import { newTask, type Task } from "../../src/types";
@@ -100,5 +100,43 @@ describe("timer restarts and malformed state", () => {
     const task = timedTask({ duration: 15, timer: { startedAt: Date.now(), accumulated: -5_000, running: false } });
     expect(clockOf(task)).not.toContain("-");
     expect(progressOf(task)).toBe(0);
+  });
+});
+
+describe("more time on a used-up timer", () => {
+  it("overwrites the planned length with worked time plus the extra, and resumes", async () => {
+    const task = timedTask({
+      duration: 15,
+      timer: { startedAt: Date.now() - 16 * 60_000, accumulated: 15 * 60_000, running: false }
+    });
+    task.listId = "20261208";
+    task.id = 515151;
+    todoLists["20261208"] = [task];
+    focus.taskId = task.id;
+    focus.listId = task.listId;
+
+    await extendTimer(10);
+
+    // 15 minutes already worked, plus the 10 asked for: the new length sticks.
+    expect(task.duration).toBe(25);
+    expect(timerOf(task)?.running).toBe(true);
+    // The chosen minutes are still ahead, so the bar is no longer full.
+    expect(progressOf(task)).toBeLessThan(1);
+    await stopTimer();
+  });
+
+  it("ignores a non-positive amount", async () => {
+    const task = timedTask({ timer: { startedAt: Date.now(), accumulated: 15 * 60_000, running: false } });
+    task.listId = "20261208";
+    task.id = 515152;
+    todoLists["20261208"] = [task];
+    focus.taskId = task.id;
+    focus.listId = task.listId;
+
+    await extendTimer(0);
+
+    expect(task.duration).toBe(15);
+    expect(timerOf(task)?.running).toBe(false);
+    await stopTimer();
   });
 });

@@ -348,7 +348,7 @@ function play() {
           </div>
           <div class="flex items-center justify-between py-3">
             <span>{{ $t("settings.clearData") }}</span>
-            <button type="button" class="flex w-40 items-center justify-center gap-2 rounded border border-red-400 px-2 py-1 text-red-600" @click="clearOpen = true">
+            <button type="button" class="flex w-40 items-center justify-center gap-2 rounded border border-red-300 bg-red-50 px-2 py-1 text-red-600 hover:border-red-400 hover:bg-red-100 dark:border-red-400/40 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20" @click="clearOpen = true">
               <PhXCircle :size="16" /> {{ $t("settings.clear") }}
             </button>
           </div>

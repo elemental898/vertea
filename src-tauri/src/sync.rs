@@ -2,11 +2,10 @@
 //!
 //! One design: the whole database is a single JSON snapshot (the same format
 //! `export_backup` writes), pushed to and pulled from one file on the user's
-//! own cloud storage. Three providers:
+//! own cloud storage. Two providers:
 //!
 //! - Nextcloud — WebDAV at `remote.php/dav/files/<user>` with an app password.
 //! - Generic WebDAV — any server URL plus basic auth.
-//! - Dropbox — a user-supplied long-lived access token.
 //!
 //! Conflicts are last-writer-wins: every snapshot carries the writer's device
 //! id and a wall-clock stamp, the newer wins and is pushed back. Corruption is
@@ -26,36 +25,17 @@ use crate::db::Db;
 /// Snapshot file name inside the sync directory, identical for every provider.
 const SNAPSHOT: &str = "vertea-sync.json";
 
-/// Where the snapshot lives for this provider.
-///
-/// Nextcloud and WebDAV already have their folder baked into `url`. Dropbox has
-/// no URL, only a path, so a folder typed in the address field becomes the path:
-/// `Vertea` → `/Vertea/vertea-sync.json`. Without this the address field was
-/// silently ignored and every Dropbox user shared the account root.
-fn dropbox_path(config: &SyncConfig) -> String {
-    let folder = config.url.trim().trim_matches('/');
-    // A pasted file path is used as-is rather than nested another level down.
-    if folder.ends_with(".json") {
-        return format!("/{folder}");
-    }
-    if folder.is_empty() {
-        format!("/{SNAPSHOT}")
-    } else {
-        format!("/{folder}/{SNAPSHOT}")
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncConfig {
-    /// "nextcloud" | "webdav" | "dropbox"; anything else is an error.
+    /// "nextcloud" | "webdav"; anything else is an error.
     pub provider: String,
-    /// Base directory URL (Nextcloud folder, WebDAV collection); unused by Dropbox.
+    /// Base directory URL: the Nextcloud folder or the WebDAV collection.
     #[serde(default)]
     pub url: String,
     #[serde(default)]
     pub username: String,
-    /// Nextcloud app password, WebDAV password, or Dropbox access token.
+    /// Nextcloud app password or WebDAV password.
     #[serde(default)]
     pub password: String,
 }
@@ -66,16 +46,11 @@ pub fn credentials_path(data_dir: &std::path::Path) -> std::path::PathBuf {
     data_dir.join("sync.json")
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Transport {
-    Dav,
-    Dropbox,
-}
-
-fn transport(config: &SyncConfig) -> Result<Transport, String> {
+/// Only WebDAV-based stores exist: Nextcloud and generic WebDAV differ in URL
+/// shape and headers, not in transport.
+fn check_provider(config: &SyncConfig) -> Result<(), String> {
     match config.provider.as_str() {
-        "nextcloud" | "webdav" => Ok(Transport::Dav),
-        "dropbox" => Ok(Transport::Dropbox),
+        "nextcloud" | "webdav" => Ok(()),
         other => Err(format!("unknown sync provider: {other}")),
     }
 }
@@ -132,81 +107,37 @@ fn parse(raw: &str) -> Result<Value, String> {
 
 /// Read the raw snapshot. `Ok(None)` means the store is empty, not that it failed.
 fn fetch(config: &SyncConfig, agent: &Agent) -> Result<Option<Pulled>, String> {
-    match transport(config)? {
-        Transport::Dav => {
-            let url = join_url(&config.url, SNAPSHOT);
-            let mut request = agent.get(&url).header("Authorization", basic_auth(config));
-            if config.provider == "nextcloud" {
-                request = request.header("OCS-APIRequest", "true");
-            }
-            match request.call() {
-                Ok(mut response) => {
-                    let raw = response.body_mut().read_to_string().map_err(|e| e.to_string())?;
-                    Ok(Some(Pulled { body: parse(&raw)? }))
-                }
-                Err(Error::StatusCode(404)) => Ok(None),
-                Err(other) => Err(status(other)),
-            }
+    check_provider(config)?;
+    let url = join_url(&config.url, SNAPSHOT);
+    let mut request = agent.get(&url).header("Authorization", basic_auth(config));
+    if config.provider == "nextcloud" {
+        request = request.header("OCS-APIRequest", "true");
+    }
+    match request.call() {
+        Ok(mut response) => {
+            let raw = response.body_mut().read_to_string().map_err(|e| e.to_string())?;
+            Ok(Some(Pulled { body: parse(&raw)? }))
         }
-        Transport::Dropbox => {
-            let url = "https://content.dropboxapi.com/2/files/download";
-            match agent
-                .post(url)
-                .header("Authorization", format!("Bearer {}", config.password))
-                .header("Dropbox-API-Arg", json!({ "path": dropbox_path(config) }).to_string())
-                .send_empty()
-            {
-                Ok(mut response) => {
-                    let raw = response.body_mut().read_to_string().map_err(|e| e.to_string())?;
-                    Ok(Some(Pulled { body: parse(&raw)? }))
-                }
-                // Dropbox reports a missing file as 409 with a JSON body naming it.
-                Err(Error::StatusCode(409)) => Ok(None),
-                Err(other) => Err(status(other)),
-            }
-        }
+        Err(Error::StatusCode(404)) => Ok(None),
+        Err(other) => Err(status(other)),
     }
 }
 
 fn store(config: &SyncConfig, agent: &Agent, body: &str) -> Result<(), String> {
-    match transport(config)? {
-        Transport::Dav => {
-            let url = join_url(&config.url, SNAPSHOT);
-            let mut request = agent.put(&url).header("Authorization", basic_auth(config));
-            if config.provider == "nextcloud" {
-                request = request.header("OCS-APIRequest", "true");
-            }
-            request.send(body).map_err(status)?.body_mut().read_to_string().map_err(|e| e.to_string())?;
-            Ok(())
-        }
-        Transport::Dropbox => agent
-            .post("https://content.dropboxapi.com/2/files/upload")
-            .header("Authorization", format!("Bearer {}", config.password))
-            .header("Dropbox-API-Arg", json!({ "path": dropbox_path(config), "mode": "overwrite", "mute": true }).to_string())
-            .send(body)
-            .map_err(status)?
-            .body_mut()
-            .read_to_string()
-            .map_err(|e| e.to_string())
-            .map(|_| ()),
+    check_provider(config)?;
+    let url = join_url(&config.url, SNAPSHOT);
+    let mut request = agent.put(&url).header("Authorization", basic_auth(config));
+    if config.provider == "nextcloud" {
+        request = request.header("OCS-APIRequest", "true");
     }
+    request.send(body).map_err(status)?.body_mut().read_to_string().map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 fn delete_remote(config: &SyncConfig, agent: &Agent) -> Result<(), String> {
-    match transport(config)? {
-        Transport::Dav => {
-            let url = join_url(&config.url, SNAPSHOT);
-            dav_delete(agent, &url, config)
-        }
-        Transport::Dropbox => match agent
-            .post("https://api.dropboxapi.com/2/files/delete_v2")
-            .header("Authorization", format!("Bearer {}", config.password))
-            .send_json(json!({ "path": dropbox_path(config) }))
-        {
-            Ok(_) | Err(Error::StatusCode(409)) => Ok(()),
-            Err(other) => Err(status(other)),
-        },
-    }
+    check_provider(config)?;
+    let url = join_url(&config.url, SNAPSHOT);
+    dav_delete(agent, &url, config)
 }
 
 /// A pulled snapshot plus its meta block.
@@ -387,25 +318,15 @@ fn stamped(snapshot: &Value, stamp: i64, device: &str) -> String {
 /// leaves the folder in place so the first push is a plain PUT.
 pub fn probe(config: &SyncConfig) -> Result<Vec<String>, String> {
     const MARKER: &str = "vertea-probe.txt";
+    check_provider(config)?;
     let agent = agent();
-    match transport(config)? {
-        Transport::Dav => {
-            let url = join_url(&config.url, MARKER);
-            let mut put = agent.put(&url).header("Authorization", basic_auth(config));
-            if config.provider == "nextcloud" {
-                put = put.header("OCS-APIRequest", "true");
-            }
-            put.send("vertea").map_err(status)?;
-            let _ = dav_delete(&agent, &url, config);
-        }
-        Transport::Dropbox => {
-            agent
-                .post("https://api.dropboxapi.com/2/users/get_current_account")
-                .header("Authorization", format!("Bearer {}", config.password))
-                .send_empty()
-                .map_err(status)?;
-        }
+    let url = join_url(&config.url, MARKER);
+    let mut put = agent.put(&url).header("Authorization", basic_auth(config));
+    if config.provider == "nextcloud" {
+        put = put.header("OCS-APIRequest", "true");
     }
+    put.send("vertea").map_err(status)?;
+    let _ = dav_delete(&agent, &url, config);
     Ok(vec!["connect".into(), "write".into()])
 }
 
@@ -450,7 +371,7 @@ mod tests {
     fn unknown_providers_are_rejected() {
         let mut config = dav("webdav");
         config.provider = "ftp".into();
-        assert!(transport(&config).is_err());
+        assert!(check_provider(&config).is_err());
     }
 
     #[test]
@@ -1064,21 +985,6 @@ mod tests {
             Ok(_) => panic!("a foreign file must not be accepted"),
         }
         assert_eq!(db.load_list("20261205").unwrap()[0].text, "mine");
-    }
-
-    #[test]
-    fn dropbox_honours_a_folder_in_the_address() {
-        let mut config = dav("dropbox");
-        config.url.clear();
-        assert_eq!(dropbox_path(&config), "/vertea-sync.json", "empty means account root");
-        config.url = "Vertea".into();
-        assert_eq!(dropbox_path(&config), "/Vertea/vertea-sync.json");
-        config.url = "/Vertea/".into();
-        assert_eq!(dropbox_path(&config), "/Vertea/vertea-sync.json", "slashes are tolerated");
-        config.url = "Vertea/Team".into();
-        assert_eq!(dropbox_path(&config), "/Vertea/Team/vertea-sync.json");
-        config.url = "Vertea/custom.json".into();
-        assert_eq!(dropbox_path(&config), "/Vertea/custom.json", "a file path is not nested again");
     }
 
     #[test]

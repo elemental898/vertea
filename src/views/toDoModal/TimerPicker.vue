@@ -2,7 +2,7 @@
 import { ref, watch } from "vue";
 import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from "reka-ui";
 import { PhTimer, PhTrash } from "@phosphor-icons/vue";
-import { formatDuration } from "../../lib/smartParse";
+import { formatDuration, parseMinutes } from "../../lib/smartParse";
 
 /**
  * Planned length for a task, in minutes.
@@ -24,40 +24,11 @@ watch(
   (value) => (draft.value = value ? formatDuration(value) : "")
 );
 
-/**
- * `2h30` → 150, `45` → 45, `1h15m` → 75, `45m` → 45, `1.5h` → 90; junk → null.
- *
- * Everything the badge can display (`formatDuration` emits "45m", "1h30m") must
- * round-trip here, so the units mirror its grammar rather than just bare
- * digits. Exponent and hex forms that `Number()` would happily take ("1e2",
- * "0x10") are excluded by the strict shape.
- */
-function parseDraft(): number | null {
-  const raw = draft.value.trim().toLowerCase();
-  if (!raw) return null;
-  let total = 0;
-  let matched = false;
-  const atom = /(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes|d|day|days)/g;
-  for (const match of raw.matchAll(atom)) {
-    const value = Number(match[1]);
-    const unit = match[2].startsWith("h") ? 60 : match[2].startsWith("d") ? 1440 : 1;
-    total += value * unit;
-    matched = true;
-  }
-  if (matched) {
-    total = Math.round(total);
-    return total > 0 ? total : null;
-  }
-  // A bare number of minutes: digits only, so "1e2" and "0x10" stay junk.
-  if (!/^\d+$/.test(raw)) return null;
-  const minutes = Number(raw);
-  return minutes > 0 ? minutes : null;
-}
-
 function apply(): void {
-  emit("change", parseDraft());
+  emit("change", parseMinutes(draft.value));
   open.value = false;
 }
+
 
 function clear(): void {
   draft.value = "";

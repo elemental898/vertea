@@ -25,9 +25,9 @@ async function drop() {
 
 <template>
   <div>
-    <div class="flex items-center justify-between py-2">
-      <p class="m-0 text-gray-500">{{ $t("categories.empty") }}</p>
-      <button type="button" class="rounded border border-border px-3 py-1 dark:border-border-dark" @click="open(null)">
+    <div class="flex items-center py-2">
+      <p v-if="!categories.length" class="m-0 text-gray-500">{{ $t("categories.empty") }}</p>
+      <button type="button" class="ml-auto rounded border border-border px-3 py-1 dark:border-border-dark" @click="open(null)">
         {{ $t("categories.addCategory") }}
       </button>
     </div>

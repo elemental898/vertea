@@ -93,10 +93,6 @@ describe("provider URLs", () => {
   it("does not append a user path for generic WebDAV", () => {
     expect(normalizeProviderUrl("webdav", "https://dav.example.com/vertea/", "me")).toBe("https://dav.example.com/vertea");
   });
-
-  it("passes Dropbox through untouched", () => {
-    expect(normalizeProviderUrl("dropbox", "", "")).toBe("");
-  });
 });
 
 describe("deviceId", () => {

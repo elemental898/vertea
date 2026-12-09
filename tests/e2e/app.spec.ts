@@ -886,6 +886,63 @@ test("a duration badge becomes a play button, then a running clock with a progre
   await expect(row.locator("[data-timer-toggle]", { hasText: "1m" })).toBeVisible();
 });
 
+test("a used-up timer pauses with a plus that buys more time", async ({ page }) => {
+  const column = page.locator(`#list${DAY()}`);
+  // Seed a timer that is a minute in on a one-minute plan: it is used up the
+  // moment the app restores it, without waiting a real minute.
+  await page.evaluate((today) => {
+    const raw = localStorage.getItem("vertea.browser")!;
+    const data = JSON.parse(raw) as { lists: Record<string, unknown[]> };
+    data.lists[today] = [
+      {
+        text: "Stretch",
+        id: 777,
+        checked: false,
+        listId: today,
+        duration: 1,
+        subTaskList: [],
+        timer: { startedAt: Date.now(), accumulated: 60_000, running: true }
+      }
+    ];
+    localStorage.setItem("vertea.browser", JSON.stringify(data));
+  }, DAY());
+  await page.reload();
+  await ready(page);
+
+  // Instead of vanishing, the row keeps its clock and swaps play for plus.
+  const extend = column.locator("[data-timer-extend]");
+  await expect(extend).toBeVisible();
+  await expect(column.locator("[data-timer-toggle]")).toHaveCount(0);
+
+  await extend.click();
+  await page.getByRole("button", { name: "+5m" }).click();
+
+  // The planned length now covers the work plus the five minutes bought, and
+  // the run resumes, so the play control comes back and plus goes away.
+  await expect(column.locator("[data-timer-toggle]")).toBeVisible();
+  await expect(column.locator("[data-timer-extend]")).toHaveCount(0);
+  await expect
+    .poll(async () =>
+      page.evaluate((today) => {
+        const data = JSON.parse(localStorage.getItem("vertea.browser")!) as {
+          lists: Record<string, { duration: number }[]>;
+        };
+        return data.lists[today][0]?.duration;
+      }, DAY())
+    )
+    // At least the minute worked plus the five bought; the exact value depends
+    // on how many seconds passed before the click.
+    .toBeGreaterThanOrEqual(6);
+  expect(
+    await page.evaluate((today) => {
+      const data = JSON.parse(localStorage.getItem("vertea.browser")!) as {
+        lists: Record<string, { timer: { running: boolean } | null }[]>;
+      };
+      return data.lists[today][0]?.timer?.running;
+    }, DAY())
+  ).toBe(true);
+});
+
 test("priority auto-sort lifts a high-priority task above plain ones", async ({ page }) => {
   const column = page.locator(`#list${DAY()}`);
   // Seed directly: the point is ordering, not the priority picker UI.
@@ -950,7 +1007,7 @@ test("sync settings show the wizard entry and an honest status", async ({ page }
   // Provider choice is the first step; every supported provider is offered.
   const dialog = page.locator('[role="dialog"]', { hasText: "Choose where Vertea stores your data" });
   await expect(dialog).toBeVisible();
-  for (const provider of ["Nextcloud", "WebDAV", "Dropbox"]) {
+  for (const provider of ["Nextcloud", "WebDAV"]) {
     await expect(dialog.getByText(provider, { exact: true })).toBeVisible();
   }
   await dialog.getByText("Nextcloud", { exact: true }).click();
@@ -1046,23 +1103,26 @@ test("non-text row content is right-aligned and the actions still click", async 
   await addTask(page, "short");
   const row = column.locator("[data-dragrow]", { hasText: "short" });
   await row.hover();
-  // The title owns the left; everything else (priority, category, time,
-  // subtasks, timer, actions) belongs to one group flush with the right edge.
+  // The controls share one group flush with the right edge, floating over
+  // the text column rather than shrinking it.
   const geometry = await row.evaluate((el) => {
     const box = el.getBoundingClientRect();
-    const text = el.querySelector("span.cursor-default") as HTMLElement;
+    const title = el.querySelector("span.flow-root") as HTMLElement;
     const remove = el.querySelector("[data-task-remove]") as HTMLElement;
     return {
       trail: Math.round(box.right - remove.getBoundingClientRect().right),
       // The actions used to be opacity-0 until hover, reserving space that
       // read as dead row.
       removeOpacity: Number(getComputedStyle(remove).opacity),
-      titleEndsLeftOfActions: text.getBoundingClientRect().right <= remove.getBoundingClientRect().left
+      // The text column is the whole row, not the slot left of the controls:
+      // that is what lets a wrapped title use every line's full width.
+      titleWidth: Math.round(title.getBoundingClientRect().width),
+      rowWidth: Math.round(box.width)
     };
   });
   expect(geometry.trail).toBeLessThan(16);
   expect(geometry.removeOpacity).toBeGreaterThan(0.2);
-  expect(geometry.titleEndsLeftOfActions).toBe(true);
+  expect(geometry.titleWidth).toBeGreaterThan(geometry.rowWidth - 30);
   // The actions sit far right now, so a plain click must still open the menu.
   await row.locator("[data-task-menu]").click();
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -1086,18 +1146,20 @@ test("a category chip, time and timer all align to the right edge", async ({ pag
   const row = page.locator(`#list${day} [data-dragrow]`).first();
   const cluster = await row.evaluate((el) => {
     const box = el.getBoundingClientRect();
-    const parts = Array.from((el.children[0] as HTMLElement).children).slice(1)
-      .map((node) => node.getBoundingClientRect());
+    const meta = el.querySelector("[data-row-meta]") as HTMLElement;
+    const title = el.querySelector("span.flow-root") as HTMLElement;
+    const parts = Array.from(meta.children).map((node) => node.getBoundingClientRect());
     return {
       trail: Math.round(box.right - parts[parts.length - 1].right),
       // No dead space inside the group: each part follows the previous one.
       gaps: parts.slice(1).map((rect, index) => Math.round(rect.left - parts[index].right)),
-      titleRoom: Math.round(parts[0].left - box.left)
+      // The title column owns the row from its left edge, under the controls.
+      titleStart: Math.round(title.getBoundingClientRect().left - box.left)
     };
   });
   expect(cluster.trail).toBeLessThan(16);
   expect(Math.max(...cluster.gaps)).toBeLessThan(16);
-  expect(cluster.titleRoom).toBeLessThan(160);
+  expect(cluster.titleStart).toBeLessThan(16);
 });
 
 test("a task's subtask progress stays in the row and ticking one updates it", async ({ page }) => {

@@ -26,7 +26,8 @@ const active = computed(() => SYNC_PROVIDERS.find((entry) => entry.id === provid
 onMounted(async () => {
   const existing = currentCredentials();
   if (existing) {
-    provider.value = existing.provider;
+    // A credentials file from a removed provider must not wedge the wizard.
+    provider.value = SYNC_PROVIDERS.some((entry) => entry.id === existing.provider) ? existing.provider : "nextcloud";
     url.value = existing.url;
     username.value = existing.username;
     password.value = existing.password;
@@ -135,24 +136,20 @@ async function disconnect(): Promise<void> {
 
       <!-- Step 2: credentials -->
       <template v-else-if="step === 'credentials'">
-        <label v-if="provider !== 'dropbox'" class="block py-2">
+        <label class="block py-2">
           {{ $t("sync.serverUrl") }}
           <input v-model="url" type="text" class="mt-1 w-full rounded border border-border bg-transparent px-2 py-1 dark:border-border-dark" :placeholder="provider === 'nextcloud' ? 'https://example.com/cloud' : 'https://dav.example.com/vertea'" />
-        </label>
-        <label v-if="provider === 'dropbox'" class="block py-2">
-          {{ $t("sync.dropboxFolder") }}
-          <input v-model="url" type="text" class="mt-1 w-full rounded border border-border bg-transparent px-2 py-1 dark:border-border-dark" :placeholder="'Vertea'" />
         </label>
         <label v-if="active.needsUsername" class="block py-2">
           {{ $t("sync.username") }}
           <input v-model="username" type="text" class="mt-1 w-full rounded border border-border bg-transparent px-2 py-1 dark:border-border-dark" autocomplete="off" />
         </label>
         <label class="block py-2">
-          {{ $t(provider === "dropbox" ? "sync.token" : "sync.password") }}
+          {{ $t("sync.password") }}
           <input v-model="password" type="password" class="mt-1 w-full rounded border border-border bg-transparent px-2 py-1 dark:border-border-dark" autocomplete="new-password" />
         </label>
         <p class="m-0 py-1 text-xs text-gray-500">
-          {{ provider === "dropbox" ? $t("sync.dropboxTokenHint") : provider === "nextcloud" ? $t("sync.nextcloudHint") : $t("sync.folderHint") }}
+          {{ provider === "nextcloud" ? $t("sync.nextcloudHint") : $t("sync.folderHint") }}
         </p>
         <p v-if="testError" class="m-0 py-1 text-xs text-red-600">{{ testError }}</p>
       </template>

@@ -33,7 +33,12 @@ const announced = new Set<string>();
 export function playNotificationSound(sound: string): void {
   if (sound === "none") return;
   const audio = new Audio(`/sounds/${soundToFile(sound)}`);
-  audio.addEventListener("canplaythrough", () => void audio.play());
+  audio.preload = "auto";
+  // `canplaythrough` may already have fired for a cached file, so play as soon
+  // as the data is there either way; a refused play must not throw unhandled.
+  const attempt = () => void audio.play().catch(() => {});
+  if (audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) attempt();
+  else audio.addEventListener("canplaythrough", attempt, { once: true });
 }
 
 function soundToFile(sound: string): string {

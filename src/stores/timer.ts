@@ -80,7 +80,7 @@ function startTicker(): void {
     // A finished run stops itself so a background tab does not gain hours of
     // "work" after the user walked away.
     const task = runningTask.value;
-    if (task && isFinished(task)) void stopTimer(true);
+    if (task && isFinished(task)) void finishTimer();
   }, 1000);
 }
 
@@ -135,27 +135,55 @@ export async function resumeTimer(): Promise<void> {
 }
 
 /**
- * Stop and clear the timer, keeping the work time on the task only when it was
- * completed (`finished`); an abandoned run leaves a fresh timer behind so the
- * next start begins at zero.
+ * The planned time is used up: pause instead of stopping. The row keeps its
+ * clock and offers more time, and the work stays banked on the task rather than
+ * being thrown away by a hard stop.
  */
-export async function stopTimer(finished = false): Promise<void> {
+async function finishTimer(): Promise<void> {
+  const task = runningTask.value;
+  const timer = timerOf(task);
+  if (!task || !timer?.running || !focus.listId) return;
+  task.timer = { startedAt: timer.startedAt, accumulated: elapsedMs(task), running: false };
+  focus.tick = Date.now();
+  playCue("timerDone", config.interfaceSounds);
+  const label = formatDuration(task.duration);
+  pushToast(label ? i18n.global.t("timer.finished", { duration: label }) : i18n.global.t("timer.finishedTitle"));
+  stopTicker();
+  await saveList(focus.listId);
+}
+
+/** Stop and clear the timer; the next start begins at zero. */
+export async function stopTimer(): Promise<void> {
   const task = runningTask.value;
   const listId = focus.listId;
   if (task && listId) {
-    if (finished) {
-      playCue("timerDone", config.interfaceSounds);
-      const label = formatDuration(task.duration);
-      pushToast(label ? i18n.global.t("timer.finished", { duration: label }) : i18n.global.t("timer.finishedTitle"));
-    } else {
-      playCue("timerStop", config.interfaceSounds);
-    }
+    playCue("timerStop", config.interfaceSounds);
     task.timer = null;
     await saveList(listId);
   }
   focus.taskId = null;
   focus.listId = null;
   stopTicker();
+}
+
+/**
+ * Give a used-up timer more time: the planned length is overwritten with the
+ * time worked so far plus the extra, so the chosen minutes are still ahead of
+ * the user and the new length sticks for the task's next runs. The run resumes,
+ * since asking for more time is asking to keep working.
+ */
+export async function extendTimer(minutes: number): Promise<void> {
+  const task = runningTask.value;
+  const listId = focus.listId;
+  if (!task || !listId || !Number.isFinite(minutes) || minutes <= 0) return;
+  const timer = timerOf(task);
+  if (!timer) return;
+  task.duration = Math.ceil(elapsedMs(task) / 60_000) + Math.round(minutes);
+  if (!timer.running) task.timer = { startedAt: Date.now(), accumulated: elapsedMs(task), running: true };
+  focus.tick = Date.now();
+  playCue("timerStart", config.interfaceSounds);
+  startTicker();
+  await saveList(listId);
 }
 
 /** Re-arm the clock after a reload when a task was left running. */

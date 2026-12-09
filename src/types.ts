@@ -57,7 +57,7 @@ export interface RepeatingEvent {
   data: Task;
 }
 
-export type SyncProvider = "nextcloud" | "webdav" | "dropbox";
+export type SyncProvider = "nextcloud" | "webdav";
 
 /** Provider credentials; stored in the app-data dir, never in the database. */
 export interface SyncConfig {
